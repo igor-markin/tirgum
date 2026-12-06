@@ -11,7 +11,7 @@ cd "$dir" && sums
 id=$(gh api "repos/$repo/releases/tags/$tag" --jq .id 2>/dev/null) || id=""
 if [ -z "$id" ]; then
   id=$(gh api "repos/$repo/releases" -f tag_name="$tag" -f name="$tag" -F prerelease=false \
-       -f body="Engine and Mozilla model mirror. See SOURCES.txt, NOTICE, manifest.json." --jq .id)
+       -f body="${BODY:-Engine and Mozilla model mirror. See SOURCES.txt, NOTICE, manifest.json.}" --jq .id)
 fi
 have=$(gh api "repos/$repo/releases/$id/assets?per_page=100" --jq '.[].name')
 for f in *; do
