@@ -5,8 +5,9 @@
 # Upload dist/release (made by scripts/mirror.py) as a GitHub release, then check every asset
 # by downloading it back and comparing with SHA256SUMS. Usage: scripts/publish.sh OWNER/NAME TAG
 set -euo pipefail
+sums() { if command -v sha256sum >/dev/null; then sha256sum -c --quiet SHA256SUMS; else shasum -a 256 -c --quiet SHA256SUMS; fi; }
 repo=$1 tag=$2 dir=${3:-$(dirname "$0")/../dist/release}
-cd "$dir" && sha256sum -c --quiet SHA256SUMS
+cd "$dir" && sums
 id=$(gh api "repos/$repo/releases/tags/$tag" --jq .id 2>/dev/null) || id=""
 if [ -z "$id" ]; then
   id=$(gh api "repos/$repo/releases" -f tag_name="$tag" -f name="$tag" -F prerelease=false \
@@ -22,4 +23,4 @@ tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 gh api "repos/$repo/releases/$id/assets?per_page=100" --jq '.[] | "\(.id) \(.name)"' | while read -r aid name; do
   gh api "repos/$repo/releases/assets/$aid" -H "Accept: application/octet-stream" > "$tmp/$name"
 done
-(cd "$tmp" && sha256sum -c --quiet SHA256SUMS) && echo "release $tag: all assets verified"
+(cd "$tmp" && sums) && echo "release $tag: all assets verified"
