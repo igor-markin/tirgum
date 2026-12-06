@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detectScript, pairsFor } from '../src/lib/lang';
+import { detectScript, pairsFor, toPieces } from '../src/lib/lang';
 import { mb, pairTitle } from '../src/lib/format';
 
 describe('detectScript', () => {
@@ -28,5 +28,18 @@ describe('format', () => {
   it('names pairs like the mockups', () => {
     expect(pairTitle('he', 'en')).toBe('Иврит → английский');
     expect(pairTitle('en', 'ru')).toBe('Английский → русский');
+  });
+});
+
+describe('toPieces', () => {
+  it('joins lines the page wrapped and keeps sentence ends and paragraphs', () => {
+    const text = 'Set the record straight.\nBetween the information\nand the decision.\nDefacta turns any text\ninto a foundation.\n\nNot an AI fact-checker. Data structuring.';
+    expect(toPieces(text)).toEqual([
+      ['Set the record straight.', 'Between the information and the decision.', 'Defacta turns any text into a foundation.'],
+      ['Not an AI fact-checker. Data structuring.'],
+    ]);
+  });
+  it('keeps a last line without a full stop and drops empty lines', () => {
+    expect(toPieces('  שלום  \n\n\n  עולם\nומלואו ')).toEqual([['שלום'], ['עולם ומלואו']]);
   });
 });
