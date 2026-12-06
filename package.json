@@ -1,0 +1,26 @@
+{
+  "name": "tirgum",
+  "version": "0.2.0",
+  "private": true,
+  "license": "MPL-2.0",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs && node scripts/check-network.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "models": "bash scripts/fetch-models.sh",
+    "e2e": "node scripts/build.mjs --test && playwright test --trace off",
+    "check": "npm run typecheck && npm test && npm run build && npm run e2e"
+  },
+  "devDependencies": {
+    "@fontsource/ibm-plex-sans": "5.3.1",
+    "@fontsource/ibm-plex-sans-hebrew": "5.3.1",
+    "@playwright/test": "1.63.0",
+    "@types/chrome": "0.3.10",
+    "@types/node": "24.19.4",
+    "fake-indexeddb": "6.2.9",
+    "typescript": "7.0.2",
+    "vite": "8.4.1",
+    "vitest": "5.1.2"
+  }
+}

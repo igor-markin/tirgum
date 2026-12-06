@@ -1,0 +1,14 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+@import '@fontsource/ibm-plex-sans/cyrillic-400.css';
+@import '@fontsource/ibm-plex-sans/cyrillic-600.css';
+@import '@fontsource/ibm-plex-sans/latin-400.css';
+@import '@fontsource/ibm-plex-sans/latin-600.css';
+@import '@fontsource/ibm-plex-sans-hebrew/hebrew-400.css';
+@import '@fontsource/ibm-plex-sans-hebrew/hebrew-600.css';
+html,body{margin:0;overflow-x:clip}
+body{font-family:var(--font);color:var(--ink);background:var(--panel);font-size:var(--fs-s);line-height:1.5}
+h1,h2{letter-spacing:-0.02em;text-wrap:balance;margin:0}p{text-wrap:pretty;margin:0}
+a{color:var(--accent);text-underline-offset:0.2em}a:hover{color:var(--accent-strong)}
+button,input{font-family:inherit}

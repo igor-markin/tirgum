@@ -1,8 +1,36 @@
-# Offline translator for Chrome (working name)
+# Tirgum: offline translator for Chrome (working name)
 
 Chrome extension that translates web pages and selected text from Hebrew and English to Russian
 entirely on the device, with Mozilla's open translation models and the same Bergamot engine build
 that Firefox ships. No cloud, no telemetry. Private repository for now; the spec lives outside it.
+
+## Install (unpacked, for yourself)
+
+```
+git clone https://github.com/igor-markin/tirgum && cd tirgum
+npm ci && npm run build
+```
+
+Chrome → `chrome://extensions` → turn on **Developer mode** → **Load unpacked** → choose
+`dist/extension`. The first-run page opens by itself: download the languages (57.9 MB from the
+public model mirror `igor-markin/tirgum-models`) and, if you want the button next to selected text,
+allow access to all sites. After `git pull && npm run build` press **Reload** on the extension card.
+
+## Stage 2: selected text and languages
+
+| Path | What |
+|---|---|
+| `src/background/` | Service worker: context menu (F12), registers the selection script only with access to all sites (F13, P5), opens first run (F23). |
+| `src/offscreen/`, `src/engine/` | Offscreen document with the engine in a Web Worker (A1), Hebrew through English (A2). |
+| `src/lib/models.ts` | Download, SHA-256 check, update and removal of model pairs (F17–F20). The manifest is bundled, so nothing goes online until a click. |
+| `src/content/` | Button next to the selection and the translation window, in a closed Shadow DOM (F11, A4). |
+| `src/options/`, `src/onboarding/` | Settings (Языки, Выделенный текст, О программе) and first run, after the mockups. |
+| `scripts/check-network.mjs` | P1: the package may name only the allowed addresses. |
+| `e2e/` | Playwright with the extension loaded; models come from a local server (`npm run models` fetches them into `.models`). |
+
+```
+npm run check      # types, unit tests, build + P1, end-to-end tests
+```
 
 ## Stage 1: engine and model mirror
 

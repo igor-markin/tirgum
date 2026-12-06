@@ -1,0 +1,40 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+/* Settings and first-run pages, after the mockups (Languages, Onboarding). */
+.frame{max-width:1100px;margin:0 auto;box-sizing:border-box;background:var(--surface);min-height:100vh;display:flex;flex-wrap:wrap;gap:32px 40px;padding:32px clamp(16px,4vw,40px)}
+nav.side{flex:1 1 200px;max-width:220px;display:flex;flex-direction:column;gap:4px;font-size:var(--fs-s)}
+.brand{display:flex;align-items:center;gap:10px;padding:4px 6px 20px;font-size:var(--fs-m);font-weight:600}
+.brand i{width:28px;height:28px;border-radius:7px;background:var(--accent);display:inline-block}
+nav.side a{display:block;padding:10px 14px;border-radius:8px;color:var(--ink-2);text-decoration:none}
+nav.side a[aria-current=page]{background:var(--accent-soft);color:var(--ink);font-weight:600}
+main{flex:999 1 560px;min-width:0;display:flex;flex-direction:column;gap:20px}
+.title{display:flex;flex-direction:column;gap:6px}
+h1{font-size:var(--fs-xl)}
+.lead{font-size:var(--fs-s);color:var(--ink-2)}
+.cards{display:flex;flex-direction:column;gap:12px}
+.card{border:1px solid var(--line);padding:16px 18px;display:flex;flex-direction:column;gap:10px}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px}
+.grow{flex-grow:1;display:flex;flex-direction:column;gap:4px}
+.name{font-size:var(--fs-m);font-weight:600}
+.meta{font-size:var(--fs-xs);color:var(--muted)}
+.state{display:flex;align-items:center;gap:6px;font-size:var(--fs-xs);font-weight:600;padding:6px 0}
+.key{height:40px;padding:0 16px;font-size:var(--fs-s);font-weight:600}
+.bar{height:8px;background:var(--line-soft);border-radius:4px;overflow:hidden}.bar>i{display:block;height:8px;background:var(--accent)}
+.note{display:flex;align-items:flex-start;gap:10px;padding:12px 14px;background:var(--panel);border-radius:10px;font-size:var(--fs-s)}
+.note svg{flex-shrink:0;margin-top:3px}
+.alert{border:1px solid var(--ink-2);padding:14px 16px;display:flex;flex-direction:column;gap:8px}
+.alert b{display:flex;align-items:center;gap:8px}
+.foot{display:flex;flex-wrap:wrap;align-items:center;gap:12px;border-top:1px solid var(--line-soft);padding-top:16px}
+.switch{display:flex;align-items:center;gap:12px;font-size:var(--fs-m);font-weight:600;cursor:pointer}
+.switch input{width:20px;height:20px;accent-color:var(--accent)}
+.empty{border:1px dashed var(--line);padding:20px;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 20px;margin:0;font-size:var(--fs-s)}dt{color:var(--muted)}dd{margin:0}
+/* first run */
+.single{max-width:720px;margin:0 auto;box-sizing:border-box;background:var(--surface);min-height:100vh;padding:40px clamp(16px,4vw,40px);display:flex;flex-direction:column;gap:20px}
+.step{display:flex;gap:16px;padding:18px;border:1px solid var(--line)}
+.num{width:32px;height:32px;flex-shrink:0;border-radius:16px;border:2px solid var(--ink);display:flex;align-items:center;justify-content:center;font-weight:600;box-sizing:border-box}
+.step .grow{gap:6px}
+.step .acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:6px}
+.step .key{font-size:var(--fs-m);padding:0 20px}
+.hidden{display:none}
