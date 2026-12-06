@@ -19,7 +19,8 @@ import argparse, http.server, json, os, platform, shutil, statistics, subprocess
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REL = os.path.join(ROOT, "dist", "release")
-CHROME = ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/google-chrome",
+CHROME = ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+          "/Applications/Google Chrome Beta.app/Contents/MacOS/Google Chrome Beta", "/usr/bin/google-chrome",
           "/opt/pw-browsers/chromium-1243/chrome-linux64/chrome"]
 HE_KEYS, REF_KEYS = ("he", "source", "src", "text", "hebrew"), ("ref", "reference", "ru_ref", "target", "ru")
 
