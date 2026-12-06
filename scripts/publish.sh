@@ -7,7 +7,7 @@
 set -euo pipefail
 repo=$1 tag=$2 dir=${3:-$(dirname "$0")/../dist/release}
 cd "$dir" && sha256sum -c --quiet SHA256SUMS
-id=$(gh api "repos/$repo/releases/tags/$tag" --jq .id 2>/dev/null || true)
+id=$(gh api "repos/$repo/releases/tags/$tag" --jq .id 2>/dev/null) || id=""
 if [ -z "$id" ]; then
   id=$(gh api "repos/$repo/releases" -f tag_name="$tag" -f name="$tag" -F prerelease=false \
        -f body="Engine and Mozilla model mirror. See SOURCES.txt, NOTICE, manifest.json." --jq .id)
