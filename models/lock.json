@@ -1,0 +1,135 @@
+{
+  "about": "Pinned Mozilla translation models mirrored into our releases. ship=false: mirrored for insurance and comparison only, not offered in the extension.",
+  "remote_settings": {
+    "server": "https://firefox.settings.services.mozilla.com/v1",
+    "collection": "translations-models"
+  },
+  "pairs": [
+    {
+      "from": "he",
+      "to": "en",
+      "version": "1.0",
+      "ship": true,
+      "license": "MPL-2.0",
+      "files": [
+        {
+          "type": "lex",
+          "name": "lex.50.50.heen.s2t.bin",
+          "size": 4636028,
+          "sha256": "427c88732cb93b28d2a947cace79f62aabceb7d6f4438516e85994b14a73b68e",
+          "remote_settings": {
+            "record_id": "fa80c7c0-321f-462e-b913-83151c7292f4",
+            "location": "main-workspace/translations-models/f565a912-e45d-476c-a94d-c69ec0224b25.bin",
+            "filter_expression": ""
+          }
+        },
+        {
+          "type": "model",
+          "name": "model.heen.intgemm.alphas.bin",
+          "size": 17141051,
+          "sha256": "7291cab3ec483b8cf524da96201fe947dca8c550132be21a06badeb946b5c079",
+          "remote_settings": {
+            "record_id": "481ee7aa-7a2a-45c9-8e78-88b6067731fd",
+            "location": "main-workspace/translations-models/eb972efb-b367-4196-b695-ff7dc92272a6.bin",
+            "filter_expression": ""
+          }
+        },
+        {
+          "type": "vocab",
+          "name": "vocab.heen.spm",
+          "size": 845177,
+          "sha256": "45f5d413b9208c5f24340ab0e20a63604a572784d289baa2d788deea946f79a2",
+          "remote_settings": {
+            "record_id": "703d9d9a-a995-49ef-afea-05df7b4f3e47",
+            "location": "main-workspace/translations-models/b8975592-4c98-4b56-8111-83125b8200d1.spm",
+            "filter_expression": ""
+          }
+        }
+      ]
+    },
+    {
+      "from": "en",
+      "to": "ru",
+      "version": "2.1",
+      "ship": true,
+      "license": "MPL-2.0",
+      "files": [
+        {
+          "type": "lex",
+          "name": "lex.50.50.enru.s2t.bin",
+          "size": 2774540,
+          "sha256": "4d91839726b960e70b6d05c53d0cffd16262832b1c0e1ea99d66f412dcc6a239",
+          "remote_settings": {
+            "record_id": "e2879167-64d6-4e4f-b42b-470ce160614c",
+            "location": "main-workspace/translations-models/e88cc45c-0e0b-45d3-a957-8d1ba3a9b5aa.bin",
+            "filter_expression": "env.appinfo.OS == 'Android' "
+          }
+        },
+        {
+          "type": "model",
+          "name": "model.enru.intgemm.alphas.bin",
+          "size": 31561787,
+          "sha256": "184cb5cda528eeefc0f75f5d0035d787b71d74af135e3c5608d01ae02ecfb920",
+          "remote_settings": {
+            "record_id": "46d9d154-ed71-4d5b-9c21-ca59dd300a1a",
+            "location": "main-workspace/translations-models/db6b48bb-b563-4ea1-bbf4-b033fa9cc482.bin",
+            "filter_expression": "env.appinfo.OS == 'Android' "
+          }
+        },
+        {
+          "type": "vocab",
+          "name": "vocab.enru.spm",
+          "size": 904455,
+          "sha256": "56ee63e14e8cb926c394242adc3ed7cc602644c3d33058cff2ce2959d52a6258",
+          "remote_settings": {
+            "record_id": "07333d13-cbf8-4960-970a-49513b3722ca",
+            "location": "main-workspace/translations-models/568807dd-9620-4c4d-a0b5-d651d64c0ab0.spm",
+            "filter_expression": "env.appinfo.OS == 'Android' "
+          }
+        }
+      ]
+    },
+    {
+      "from": "en",
+      "to": "ru",
+      "version": "2.0",
+      "ship": false,
+      "license": "MPL-2.0",
+      "files": [
+        {
+          "type": "lex",
+          "name": "lex.50.50.enru.s2t.bin",
+          "size": 2768468,
+          "sha256": "3587f93c10c1d457f874c2ba7ff4d5e2686fdaf7f3fd179cfefeacab3c6990b9",
+          "remote_settings": {
+            "record_id": "fdf34b3f-dd1b-45ac-adab-22aadb768273",
+            "location": "main-workspace/translations-models/bec0fc43-6cb1-4e63-a37f-7f6653fdda77.bin",
+            "filter_expression": "env.appinfo.OS != 'Android' || env.channel != 'release'"
+          }
+        },
+        {
+          "type": "model",
+          "name": "model.enru.intgemm.alphas.bin",
+          "size": 42992955,
+          "sha256": "0ef9a209c5edc46692750e7505b3695655b1c7c3ec73058b641201ef18c481ce",
+          "remote_settings": {
+            "record_id": "8eb9aba0-04e5-43b4-9f5a-22d5d5f148dc",
+            "location": "main-workspace/translations-models/a6257317-71eb-4ca0-83ce-279c77f7b613.bin",
+            "filter_expression": "env.appinfo.OS != 'Android' || env.channel != 'release'"
+          }
+        },
+        {
+          "type": "vocab",
+          "name": "vocab.enru.spm",
+          "size": 904455,
+          "sha256": "56ee63e14e8cb926c394242adc3ed7cc602644c3d33058cff2ce2959d52a6258",
+          "remote_settings": {
+            "record_id": "6c9db2b1-92c5-4eb8-a08b-32fd73fe637f",
+            "location": "main-workspace/translations-models/fcd0f93e-defa-4990-9592-370fb368e81d.spm",
+            "filter_expression": "env.appinfo.OS != 'Android' || env.channel != 'release'"
+          }
+        }
+      ]
+    }
+  ]
+}
