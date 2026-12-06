@@ -1,0 +1,115 @@
+{
+  "schema": 1,
+  "generated": "2026-12-06T21:11:14Z",
+  "source": "Mozilla translation models (Remote Settings, translations-models), mirrored unchanged",
+  "pairs": [
+    {
+      "from": "he",
+      "to": "en",
+      "version": "1.0",
+      "ship": true,
+      "license": "MPL-2.0",
+      "files": [
+        {
+          "type": "lex",
+          "name": "lex.50.50.heen.s2t.bin",
+          "asset": "heen-1.0-lex.50.50.heen.s2t.bin",
+          "size": 4636028,
+          "sha256": "427c88732cb93b28d2a947cace79f62aabceb7d6f4438516e85994b14a73b68e",
+          "url": "https://github.com/igor-markin/tirgum-models/releases/download/models-v1/heen-1.0-lex.50.50.heen.s2t.bin",
+          "upstream": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/f565a912-e45d-476c-a94d-c69ec0224b25.bin"
+        },
+        {
+          "type": "model",
+          "name": "model.heen.intgemm.alphas.bin",
+          "asset": "heen-1.0-model.heen.intgemm.alphas.bin",
+          "size": 17141051,
+          "sha256": "7291cab3ec483b8cf524da96201fe947dca8c550132be21a06badeb946b5c079",
+          "url": "https://github.com/igor-markin/tirgum-models/releases/download/models-v1/heen-1.0-model.heen.intgemm.alphas.bin",
+          "upstream": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/eb972efb-b367-4196-b695-ff7dc92272a6.bin"
+        },
+        {
+          "type": "vocab",
+          "name": "vocab.heen.spm",
+          "asset": "heen-1.0-vocab.heen.spm",
+          "size": 845177,
+          "sha256": "45f5d413b9208c5f24340ab0e20a63604a572784d289baa2d788deea946f79a2",
+          "url": "https://github.com/igor-markin/tirgum-models/releases/download/models-v1/heen-1.0-vocab.heen.spm",
+          "upstream": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/b8975592-4c98-4b56-8111-83125b8200d1.spm"
+        }
+      ]
+    },
+    {
+      "from": "en",
+      "to": "ru",
+      "version": "2.1",
+      "ship": true,
+      "license": "MPL-2.0",
+      "files": [
+        {
+          "type": "lex",
+          "name": "lex.50.50.enru.s2t.bin",
+          "asset": "enru-2.1-lex.50.50.enru.s2t.bin",
+          "size": 2774540,
+          "sha256": "4d91839726b960e70b6d05c53d0cffd16262832b1c0e1ea99d66f412dcc6a239",
+          "url": "https://github.com/igor-markin/tirgum-models/releases/download/models-v1/enru-2.1-lex.50.50.enru.s2t.bin",
+          "upstream": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/e88cc45c-0e0b-45d3-a957-8d1ba3a9b5aa.bin"
+        },
+        {
+          "type": "model",
+          "name": "model.enru.intgemm.alphas.bin",
+          "asset": "enru-2.1-model.enru.intgemm.alphas.bin",
+          "size": 31561787,
+          "sha256": "184cb5cda528eeefc0f75f5d0035d787b71d74af135e3c5608d01ae02ecfb920",
+          "url": "https://github.com/igor-markin/tirgum-models/releases/download/models-v1/enru-2.1-model.enru.intgemm.alphas.bin",
+          "upstream": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/db6b48bb-b563-4ea1-bbf4-b033fa9cc482.bin"
+        },
+        {
+          "type": "vocab",
+          "name": "vocab.enru.spm",
+          "asset": "enru-2.1-vocab.enru.spm",
+          "size": 904455,
+          "sha256": "56ee63e14e8cb926c394242adc3ed7cc602644c3d33058cff2ce2959d52a6258",
+          "url": "https://github.com/igor-markin/tirgum-models/releases/download/models-v1/enru-2.1-vocab.enru.spm",
+          "upstream": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/568807dd-9620-4c4d-a0b5-d651d64c0ab0.spm"
+        }
+      ]
+    },
+    {
+      "from": "en",
+      "to": "ru",
+      "version": "2.0",
+      "ship": false,
+      "license": "MPL-2.0",
+      "files": [
+        {
+          "type": "lex",
+          "name": "lex.50.50.enru.s2t.bin",
+          "asset": "enru-2.0-lex.50.50.enru.s2t.bin",
+          "size": 2768468,
+          "sha256": "3587f93c10c1d457f874c2ba7ff4d5e2686fdaf7f3fd179cfefeacab3c6990b9",
+          "url": "https://github.com/igor-markin/tirgum-models/releases/download/models-v1/enru-2.0-lex.50.50.enru.s2t.bin",
+          "upstream": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/bec0fc43-6cb1-4e63-a37f-7f6653fdda77.bin"
+        },
+        {
+          "type": "model",
+          "name": "model.enru.intgemm.alphas.bin",
+          "asset": "enru-2.0-model.enru.intgemm.alphas.bin",
+          "size": 42992955,
+          "sha256": "0ef9a209c5edc46692750e7505b3695655b1c7c3ec73058b641201ef18c481ce",
+          "url": "https://github.com/igor-markin/tirgum-models/releases/download/models-v1/enru-2.0-model.enru.intgemm.alphas.bin",
+          "upstream": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/a6257317-71eb-4ca0-83ce-279c77f7b613.bin"
+        },
+        {
+          "type": "vocab",
+          "name": "vocab.enru.spm",
+          "asset": "enru-2.0-vocab.enru.spm",
+          "size": 904455,
+          "sha256": "56ee63e14e8cb926c394242adc3ed7cc602644c3d33058cff2ce2959d52a6258",
+          "url": "https://github.com/igor-markin/tirgum-models/releases/download/models-v1/enru-2.0-vocab.enru.spm",
+          "upstream": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/fcd0f93e-defa-4990-9592-370fb368e81d.spm"
+        }
+      ]
+    }
+  ]
+}

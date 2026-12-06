@@ -1,0 +1,57 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at http://mozilla.org/MPL/2.0/.
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      # actions/checkout creates a SHA-1 repository and cannot fetch from this SHA-256 one
+      - name: Checkout
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)" \
+            fetch -q --depth=1 "https://github.com/${{ github.repository }}" "${{ github.ref }}"
+          git checkout -q --detach FETCH_HEAD
+          git log -1 --format='%H %s'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Types
+        run: npm run typecheck
+      - name: Unit tests (T1)
+        run: npm test
+      - name: Build and address check (P1)
+        run: npm run build
+      - name: Package size (under 15 MB)
+        run: |
+          size=$(du -sb dist/extension | cut -f1)
+          echo "package: $size bytes"
+          test "$size" -lt 15000000
+      - uses: actions/cache@v4
+        with:
+          path: .models
+          key: models-${{ hashFiles('models/manifest.json') }}
+      - name: Models for end-to-end tests
+        run: npm run models
+      - name: Chromium
+        run: npx playwright install --with-deps chromium
+      - name: End-to-end tests with the extension (T2)
+        run: npm run e2e
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screens
+          path: test-results/
+          retention-days: 14

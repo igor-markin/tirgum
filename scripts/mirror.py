@@ -4,7 +4,7 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 """One script for stage 1: engine check, model mirror, source copy, NOTICE, checksums.
 
-    python3 scripts/mirror.py --repo OWNER/NAME --tag TAG [--out dist/release] [--no-sources]
+    python3 scripts/mirror.py --repo OWNER/NAME --tag TAG [--out dist/release] [--no-sources | --models-only]
 
 Steps, each fails loudly:
  1. engine: the pinned wasm and JS in engine/ match engine/lock.json; the wasm record on
@@ -176,16 +176,19 @@ def main():
     ap.add_argument("--out", default=os.path.join(ROOT, "dist", "release"))
     ap.add_argument("--work", default=os.path.join(ROOT, "dist", "work"))
     ap.add_argument("--no-sources", action="store_true")
+    ap.add_argument("--models-only", action="store_true",
+                    help="only model files, manifest.json and SHA256SUMS (for the public model mirror)")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     os.makedirs(a.work, exist_ok=True)
     engine = json.load(open(os.path.join(ROOT, "engine", "lock.json")))
     models = json.load(open(os.path.join(ROOT, "models", "lock.json")))
-    step_engine(engine)
-    for n in ("bergamot-translator.wasm", "bergamot-translator.js", "lock.json"):
-        shutil.copy(os.path.join(ROOT, "engine", n), os.path.join(a.out, "engine-" + n))
+    if not a.models_only:
+        step_engine(engine)
+        for n in ("bergamot-translator.wasm", "bergamot-translator.js", "lock.json"):
+            shutil.copy(os.path.join(ROOT, "engine", n), os.path.join(a.out, "engine-" + n))
     step_models(models, a.out, a.repo, a.tag)
-    if not a.no_sources:
+    if not (a.no_sources or a.models_only):
         step_notice(step_sources(engine, a.out, a.work), a.out)
     step_sums(a.out)
 
