@@ -10,6 +10,7 @@
 import { buildNodes, remember, replaceRun, restore, runEnd, type Journal } from './page/apply';
 import { collectAttrs, collectPseudo, collectUnits, excluded, OWN, toHtml, type Unit } from './page/units';
 import { russianFont } from './page/font';
+import { boxesAbove, fit, overflowOf, russianTextElements } from './page/fit';
 import { Tooltip } from './page/tooltip';
 import { detectScript, type Source } from '../lib/lang';
 import { send, type BatchResult, type PageCommand, type PageStatus } from '../lib/messages';
@@ -64,6 +65,8 @@ class PageTranslator {
   private mo: MutationObserver | null = null;
   private tooltip = new Tooltip();
   private applying = false;
+  /** how far each box near a translated unit ran past its edge before any translation (fit.ts) */
+  private overBefore = new WeakMap<HTMLElement, number>();
 
   status(): PageStatus {
     // only blocks that have come near the screen count: the rest wait for the scroll (F4)
@@ -170,10 +173,13 @@ class PageTranslator {
     this.mo?.takeRecords();
     this.applying = true;
     this.undoAll();
-    for (const it of this.items) if (it.state === 'done') {
+    const done = this.items.filter((it) => it.state === 'done');
+    const boxes = this.boxesOf(done);
+    for (const it of done) {
       it.refs = toHtml(it.unit.nodes).refs; // the same elements, original children again
       this.show(it, this.cache.get(it.source + it.html) ?? '');
     }
+    this.fitBoxes(boxes);
     for (const a of this.attrs) if (a.state === 'done') this.setAttr(a, this.cache.get(a.source + a.value) ?? a.value);
     this.mo?.takeRecords();
     this.applying = false;
@@ -297,15 +303,17 @@ class PageTranslator {
       if (!pick.length) break;
       const source = pick[0].source;
       const batch: Item[] = [];
+      const hits: [Item, string][] = [];
       let chars = 0;
       for (const it of pick) {
         if (it.source !== source) continue;
         const hit = this.cache.get(it.source + it.html);
-        if (hit !== undefined) { it.state = 'done'; this.apply(it, hit); continue; }
+        if (hit !== undefined) { it.state = 'done'; hits.push([it, hit]); continue; }
         if (batch.length >= BATCH_UNITS || (batch.length && chars + it.html.length > BATCH_CHARS)) break;
         batch.push(it);
         chars += it.html.length;
       }
+      this.applyAll(hits);
       if (!batch.length) continue;
       for (const it of batch) it.state = 'sent';
       this.inFlight++;
@@ -352,8 +360,8 @@ class PageTranslator {
     batch.forEach((it, i) => {
       this.cache.set(it.source + it.html, r.texts[i]);
       it.state = 'done';
-      this.apply(it, r.texts[i]);
     });
+    this.applyAll(batch.map((it, i) => [it, r.texts[i]]));
     this.pump();
   }
 
@@ -365,14 +373,40 @@ class PageTranslator {
     void send({ type: 'page:cancel', session: this.session });
   }
 
-  /** Show one translated unit, unless the page has changed it meanwhile. */
-  private apply(it: Item, html: string): void {
-    if (this.state === 'stopped' && !it.unit.nodes.length) return;
-    if (it.unit.nodes.some((n) => n.parentNode !== it.unit.parent)) return; // the page replaced it
+  /** Show translated units, unless the page has changed them meanwhile; then make rows fit. */
+  private applyAll(pairs: [Item, string][]): void {
+    const live = pairs.filter(([it]) => !(this.state === 'stopped' && !it.unit.nodes.length)
+      && !it.unit.nodes.some((n) => n.parentNode !== it.unit.parent)); // the page replaced it
+    if (!live.length) return;
     this.applying = true;
-    this.show(it, html);
+    const boxes = this.boxesOf(live.map(([it]) => it));
+    for (const [it, html] of live) this.show(it, html);
+    this.fitBoxes(boxes);
     this.mo?.takeRecords();
     this.applying = false;
+  }
+
+  /**
+   * The boxes around these units, each measured the first time it is seen: before the
+   * translation, so a box the page itself lets run over (a carousel, a wide table) is left alone.
+   * Read only, so the page is laid out once.
+   */
+  private boxesOf(items: Item[]): HTMLElement[] {
+    const boxes = new Set<HTMLElement>();
+    for (const it of items) for (const b of boxesAbove(it.unit.parent)) boxes.add(b);
+    for (const b of boxes) if (!this.overBefore.has(b)) this.overBefore.set(b, overflowOf(b));
+    return [...boxes];
+  }
+
+  /** Boxes that had room before and have none now, innermost first: the Russian text in them fits. */
+  private fitBoxes(boxes: HTMLElement[]): void {
+    const depth = (e: Element) => { let d = 0; for (let p = e.parentElement; p; p = p.parentElement) d++; return d; };
+    for (const box of boxes.sort((a, b) => depth(b) - depth(a))) {
+      if ((this.overBefore.get(box) ?? 0) > 1 || overflowOf(box) <= 1) continue;
+      const targets = russianTextElements(box, OWN);
+      for (const t of targets) this.keepStyle(t);
+      fit(box, targets);
+    }
   }
 
   private show(it: Item, html: string): void {
