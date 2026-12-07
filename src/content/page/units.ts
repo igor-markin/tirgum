@@ -42,6 +42,13 @@ export function excluded(el: Element): boolean {
   return false;
 }
 
+/** The page's CSS makes the element a box of its own: display block, flex, grid, or an item of a flex or grid row. */
+function laidOutAsBlock(el: Element): boolean {
+  if (typeof getComputedStyle !== 'function' || !el.isConnected) return false;
+  const d = getComputedStyle(el).display;
+  return !!d && d !== 'none' && d !== 'contents' && !d.startsWith('inline');
+}
+
 function isInline(n: Node): boolean {
   if (n.nodeType === 3) return true;
   if (n.nodeType !== 1) return true; // comments: ignored, harmless
@@ -50,6 +57,9 @@ function isInline(n: Node): boolean {
   if (OWN.test(tag)) return true;
   if (INLINE_OPAQUE.has(tag)) return true;
   if (!INLINE.has(tag)) return false;
+  // a link or label the page lays out as a block (a menu item in a flex row, a label above its
+  // field) is a piece of text of its own, not part of a sentence with its neighbours
+  if (laidOutAsBlock(el)) return false;
   // an inline tag that wraps a block (a card link around a heading) is not inline for us
   for (const c of Array.from(el.childNodes)) if (!isInline(c)) return false;
   return true;

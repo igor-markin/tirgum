@@ -455,7 +455,7 @@ class PageTranslator {
       copy.setAttribute('lang', 'ru');
       copy.setAttribute('translate', 'no');
       const rtl = getComputedStyle(parent).direction === 'rtl';
-      copy.style.cssText = `display:block;margin:.25em 0 0;color:${ACCENT_INK};text-align:${rtl ? 'right' : 'left'};unicode-bidi:isolate`;
+      copy.style.cssText = `display:block;margin:.25em 0 0;color:${accentFor(parent)};text-align:${rtl ? 'right' : 'left'};unicode-bidi:isolate`;
       copy.append(...buildNodes(html, it.refs, false, this.journal), badge());
       if (whole) parent.append(copy);
       else parent.insertBefore(copy, runEnd(nodes));
@@ -541,6 +541,24 @@ function addStyle(el: HTMLElement, decl: string): void {
 }
 
 const ACCENT_INK = 'oklch(43% 0.2 262)';
+/** On a dark background (light text: a site's header, a button) the dark blue would not be seen. */
+const ACCENT_LIGHT = 'oklch(87% 0.08 250)';
+
+/** Lightness of a computed colour, 0–1, or null when it is not rgb() or oklch(). */
+function lightness(color: string): number | null {
+  const ok = color.match(/^oklch\(\s*([\d.]+)(%?)/);
+  if (ok) return parseFloat(ok[1]) / (ok[2] ? 100 : 1);
+  const rgb = color.match(/^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/);
+  if (!rgb) return null;
+  const [r, g, b] = rgb.slice(1, 4).map((v) => parseFloat(v) / 255);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** The colour of a bilingual copy: dark blue under dark text, light blue under light text. */
+function accentFor(el: Element): string {
+  const l = lightness(getComputedStyle(el).color);
+  return l !== null && l > 0.6 ? ACCENT_LIGHT : ACCENT_INK;
+}
 
 /** "RU" next to each bilingual translation: not only the colour tells it apart. */
 function badge(): HTMLElement {

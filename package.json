@@ -1,6 +1,6 @@
 {
   "name": "tirgum",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "license": "MPL-2.0",
   "type": "module",
@@ -10,6 +10,7 @@
     "test": "vitest run",
     "models": "bash scripts/fetch-models.sh",
     "e2e": "node scripts/build.mjs --test && playwright test --trace off",
+    "pack": "node scripts/pack.mjs",
     "check": "npm run typecheck && npm test && npm run build && npm run e2e"
   },
   "devDependencies": {
