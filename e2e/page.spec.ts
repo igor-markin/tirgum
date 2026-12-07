@@ -275,3 +275,29 @@ test('Russian never shows in a serif font (07.12, Karmiel parking site)', async 
   for (const id of ['#heebo tirgum-tr', '#times tirgum-tr', '#bold tirgum-tr b']) expect(serifUsed(await usedFonts(page, id)), id).toEqual([]);
   await page.close();
 });
+
+test('translates button labels and text that CSS puts in (07.12, Bituah Leumi login)', async () => {
+  const page = await openSite('btl.html');
+  await cmd(page, 'page:mode', { mode: 'replace' });
+  const before = await page.locator('html').innerHTML();
+  const side = () => page.locator('#side').evaluate((el) => getComputedStyle(el, '::before').content);
+  expect(await side()).toBe('"פעולות באתר"');
+  let clicks = 0;
+  await page.exposeFunction('clicked', () => clicks++);
+  await page.locator('#login').evaluate((b) => b.addEventListener('click', () => (window as any).clicked()));
+  await cmd(page, 'page:start');
+  await translated(page).toBe('done');
+  expect(await side()).toMatch(CYRILLIC);
+  expect(await page.locator('#num').evaluate((el) => getComputedStyle(el, '::before').content)).toContain('counter');
+  expect(await text(page, '#login')).toMatch(CYRILLIC);
+  await expect(page.locator('#login .ladda-label')).toHaveCount(1);
+  expect(await text(page, '#send')).toMatch(CYRILLIC);
+  expect(await text(page, '#otp')).toMatch(CYRILLIC);
+  await page.locator('#login').click();
+  expect(clicks).toBe(1); // the page's own button, its listeners kept
+  await shot(page, '14-page-buttons-css');
+  await cmd(page, 'page:restore');
+  expect(await side()).toBe('"פעולות באתר"');
+  expect(await page.locator('html').innerHTML()).toBe(before);
+  await page.close();
+});

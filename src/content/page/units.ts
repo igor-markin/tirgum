@@ -85,8 +85,16 @@ export function collectUnits(root: Element): Unit[] {
   const walk = (el: Element) => {
     if (excluded(el)) return;
     const kids = Array.from(el.childNodes);
+    // a button is opaque inside its unit, but its own label is translated as a unit of its own
+    const buttons: Element[] = [];
+    for (const k of kids) {
+      if (k.nodeType !== 1 || !isInline(k)) continue;
+      if ((k as Element).tagName.toUpperCase() === 'BUTTON') buttons.push(k as Element);
+      else buttons.push(...Array.from((k as Element).querySelectorAll('button')));
+    }
     if (kids.every(isInline)) {
       if (hasLetters(kids)) out.push({ parent: el, nodes: kids, whole: true });
+      buttons.forEach(walk);
       return;
     }
     let run: Node[] = [];
@@ -102,6 +110,7 @@ export function collectUnits(root: Element): Unit[] {
       else { flush(); walk(k as Element); }
     }
     flush();
+    buttons.forEach(walk);
   };
   walk(root);
   return out;
@@ -120,6 +129,28 @@ export function collectAttrs(root: Element): { el: Element; attr: string }[] {
   }
   return out;
 }
+
+/** The text of a CSS content value made of strings only ("a" "b"), or null: counters, attr(), url(). */
+export function contentText(value: string): string | null {
+  const parts = value.match(/"(?:[^"\\]|\\.)*"/g);
+  if (!parts || value.replace(/"(?:[^"\\]|\\.)*"/g, '').trim()) return null;
+  return parts.map((p) => p.slice(1, -1).replace(/\\([0-9a-f]{1,6}) ?|\\(.)/gi, (_, hex, ch) => (hex ? String.fromCodePoint(parseInt(hex, 16)) : ch))).join('');
+}
+
+/** Elements under root (root included) whose ::before or ::after shows text from CSS. */
+export function collectPseudo(root: Element): { el: Element; attr: '::before' | '::after'; value: string }[] {
+  const out: { el: Element; attr: '::before' | '::after'; value: string }[] = [];
+  const all = [root, ...Array.from(root.querySelectorAll('*'))];
+  for (const el of all) {
+    if (excluded(el) || el.closest('[translate="no"],.notranslate,' + SKIP_SELECTOR)) continue;
+    for (const attr of ['::before', '::after'] as const) {
+      const v = contentText(getComputedStyle(el, attr).content);
+      if (v && LETTER.test(v)) out.push({ el, attr, value: v });
+    }
+  }
+  return out;
+}
+const SKIP_SELECTOR = [...SKIP].map((t) => t.toLowerCase()).join(',');
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 

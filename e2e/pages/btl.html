@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<meta charset="utf-8">
+<title>שירות אישי</title>
+<link rel="icon" href="data:,">
+<style>
+  /* the heading is not in the page text: CSS puts it in, as on ps.btl.gov.il */
+  #side::before { content: "פעולות באתר"; display: block; font: 20px Heebo; color: #1a5a96; }
+  #num::before { content: counter(x) ". "; }
+</style>
+<body style="font-size:18px;padding:32px;font-family:system-ui">
+<main>
+  <div id="side"><p id="about">אודות האתר</p></div>
+  <p id="num">טקסט עם מספור</p>
+  <form onsubmit="return false">
+    <button id="login" type="button" class="ladda"><span class="ladda-label">כניסה</span></button>
+    <p id="otp">לקבלת קוד <button id="send" type="button">שלחו לי קוד חד פעמי</button> לטלפון</p>
+  </form>
+</main>
