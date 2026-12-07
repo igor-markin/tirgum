@@ -69,7 +69,8 @@ try {
     const found = [];
     const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let n; (n = w.nextNode());) {
-      if (!/[֐-׿A-Za-z]{2}/.test(n.nodeValue)) continue;
+      const v = n.nodeValue;
+      if (!/\p{Script=Hebrew}/u.test(v) && !(/[A-Za-z]{3}/.test(v) && !/\p{Script=Cyrillic}/u.test(v))) continue;
       const el = n.parentElement;
       const r = el.getBoundingClientRect();
       const cs = getComputedStyle(el);
