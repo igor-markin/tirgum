@@ -6,7 +6,7 @@
 // service worker sleeps. It answers only messages the background addresses to it.
 
 import { BUNDLED_MANIFEST, MODELS_MANIFEST_URL, TEST_BUILD } from '../lib/config';
-import { detectScript, pairsFor } from '../lib/lang';
+import { detectScript, pairsFor, toPieces } from '../lib/lang';
 import type { Request, TranslateResult } from '../lib/messages';
 import { MAX_SELECTION } from '../lib/messages';
 import { ModelManager, parseManifest } from '../lib/models';
@@ -61,10 +61,12 @@ async function translate(m: ModelManager, text: string): Promise<TranslateResult
   if (source !== 'he' && source !== 'en') return { ok: false, error: 'unsupported' };
   const run = queue.then(async (): Promise<TranslateResult> => {
     if (!(await ensureLoaded(m, pairsFor(source)))) return { ok: false, error: 'no-models' };
-    // keep the line structure of the selection: translate line by line in one batch
-    const lines = clean.split(/\n+/).map((l) => l.trim()).filter(Boolean);
-    const out = (await call({ type: 'translate', source, texts: lines, html: false })) as string[];
-    return { ok: true, text: out.join('\n'), source };
+    // all pieces in one batch; wrapped lines are joined first (see toPieces)
+    const paras = toPieces(clean);
+    const out = (await call({ type: 'translate', source, texts: paras.flat(), html: false })) as string[];
+    let at = 0;
+    const text = paras.map((p) => p.map(() => out[at++]).join('\n')).join('\n\n');
+    return { ok: true, text, source };
   });
   queue = run.catch(() => {});
   try {
