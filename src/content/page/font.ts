@@ -3,8 +3,8 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 // The font of the Russian text on a page. Russian keeps the page's own font when that font is
-// sans serif: it looks native to the site. Serif fonts never show (Igor, 07.12: "Шрифты с
-// засечками никогда не использовать"). Many Hebrew site fonts (Heebo, Assistant, Alef…) have no
+// sans serif: it looks native to the site. Serif fonts never show (Igor, 07.12: "never use serif
+// fonts"). Many Hebrew site fonts (Heebo, Assistant, Alef…) have no
 // Cyrillic: Chrome then draws Russian letters with its default font, Times. So a page's list
 // loses its serif fonts and always ends with a sans list: letters the page font lacks fall
 // through to it, never to Times.

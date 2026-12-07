@@ -2,7 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-// Settings page: Языки (F17–F20), Выделенный текст (F13, P5), О программе (L-rows of the spec).
+// Settings page (the interface is Russian): Languages (F17–F20), Selected text (F13, P5), About
+// (L-rows of the spec).
 
 import { watchModels } from '../ui/page';
 import { h, icon } from '../ui/dom';
@@ -44,7 +45,7 @@ async function draw(): Promise<void> {
   if (focused) (main.querySelector(`[data-focus="${focused}"]`) as HTMLElement | null)?.focus();
 }
 
-// ---------- Языки ----------
+// ---------- Languages ----------
 
 /** Ask for GitHub access inside the click, then start the downloads. */
 async function download(pairs: string[]): Promise<void> {
@@ -148,7 +149,7 @@ function renderLanguages(): Node[] {
   return out;
 }
 
-// ---------- Выделенный текст ----------
+// ---------- Selected text ----------
 
 async function renderSelection(): Promise<Node[]> {
   const settings = await getSettings();
@@ -180,7 +181,7 @@ async function renderSelection(): Promise<Node[]> {
   ];
 }
 
-// ---------- О программе ----------
+// ---------- About ----------
 
 function link(href: string, text: string): HTMLAnchorElement {
   return h('a', { href, target: '_blank', rel: 'noreferrer' }, text);

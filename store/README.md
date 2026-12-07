@@ -1,11 +1,14 @@
-# Как подать в Chrome Web Store
+# Submitting to the Chrome Web Store
 
-1. Собрать ZIP: `npm run models` (если моделей нет), затем `npm run pack`. Получится `dist/tirgum-<версия>.zip`.
-2. Developer Dashboard → **Add new item** → загрузить ZIP.
-3. **Store listing**: тексты и картинки из `listing-ru.md`, скриншоты из `screenshots/`.
-4. **Privacy practices**: ответы из `review-answers.md`, ссылка на `privacy-policy.md`.
-5. **Distribution**: видимость Public или Unlisted (только по ссылке), все страны.
-6. На аккаунте должна быть включена двухэтапная проверка Google, иначе отправить нельзя.
-7. **Submit for review**. Проверка обычно занимает от нескольких дней до пары недель; первая подача и широкий доступ к сайтам проверяются дольше.
+1. Build the ZIP: `npm run models` (if the models are not there yet), then `npm run pack`. The result
+   is `dist/tirgum-<version>.zip`.
+2. Developer Dashboard → **Add new item** → upload the ZIP.
+3. **Store listing**: texts and images from `listing.md`, screenshots from `screenshots/`.
+4. **Privacy practices**: answers from `review-answers.md`, the link to `privacy-policy.md`.
+5. **Distribution**: visibility Public or Unlisted (link only), all regions.
+6. The Google account needs 2-Step Verification, or the item cannot be submitted.
+7. **Submit for review**. Review time is not guaranteed; a first submission and broad host access
+   take longer.
 
-Каждая следующая загрузка требует новой версии в `package.json` и `src/manifest.json` (их сверяет `npm run pack`).
+Every later upload needs a new version in `package.json` and `src/manifest.json` (`npm run pack`
+checks that they match).

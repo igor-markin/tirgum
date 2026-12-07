@@ -4,7 +4,7 @@
 
 type Child = Node | string | null | undefined | false;
 
-/** Build an element: h('button', { class: 'key', onclick }, 'Скачать'). Text is never parsed as HTML. */
+/** Build an element: h('button', { class: 'key', onclick }, 'Download'). Text is never parsed as HTML. */
 export function h<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   props: Record<string, unknown> = {},

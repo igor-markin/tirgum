@@ -3,7 +3,7 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 // F23: first run in three steps: download the languages, turn on the selection button (P5) or
-// «Не сейчас», a hint how to translate.
+// «Не сейчас» (Not now), a hint how to translate.
 
 import { watchModels } from '../ui/page';
 import { h, icon } from '../ui/dom';

@@ -1,6 +1,6 @@
-# Ответы для вкладки «Privacy practices»
+# Answers for the «Privacy practices» tab
 
-Вставлять в поля как есть (по-английски: их читает проверяющий в Google).
+Paste into the fields as they are.
 
 ## Single purpose
 
@@ -55,14 +55,17 @@ All JavaScript and the WebAssembly translation engine are included in the packag
 
 ## Data usage
 
-Не отмечать ни одного типа данных (Personally identifiable information, Health, Financial, Authentication, Personal communications, Location, Web history, User activity, Website content: ничего не собираем и не передаём).
+Tick no data type (Personally identifiable information, Health, Financial, Authentication, Personal
+communications, Location, Web history, User activity, Website content): nothing is collected or
+transmitted.
 
-Отметить все три подтверждения:
+Tick all three certifications:
 - I do not sell or transfer user data to third parties, outside of the approved use cases
 - I do not use or transfer user data for purposes that are unrelated to my item's single purpose
 - I do not use or transfer user data to determine creditworthiness or for lending purposes
 
 ## Privacy policy URL
 
-Адрес опубликованной `privacy-policy.md`, например
-`https://github.com/igor-markin/tirgum/blob/main/store/privacy-policy.md` (после того как репозиторий станет публичным).
+The published `privacy-policy.md`:
+`https://github.com/igor-markin/tirgum/blob/main/store/privacy-policy.md` (once the repository is
+public).

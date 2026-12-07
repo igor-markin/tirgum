@@ -248,7 +248,7 @@ export class ModelManager {
     } catch (e) {
       const fail = e instanceof Fail ? e : new Fail('storage', undefined, String(e));
       // F19: a file that failed the check is not kept; a cancelled or broken download keeps
-      // only whole, checked files, so "Повторить" continues from the next file
+      // only whole, checked files, so «Повторить» (Retry) continues from the next file
       if (fail.kind === 'checksum') {
         for (const a of kept) if (!(await this.isAssetOfInstalled(a))) await this.store.deleteFile(a);
       }

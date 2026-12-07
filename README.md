@@ -1,8 +1,10 @@
-# Tirgum: offline translator for Chrome (working name)
+# Tirgum: offline translator for Chrome
 
 Chrome extension that translates web pages and selected text from Hebrew and English to Russian
 entirely on the device, with Mozilla's open translation models and the same Bergamot engine build
-that Firefox ships. No cloud, no telemetry. Private repository for now; the spec lives outside it.
+that Firefox ships. No cloud, no telemetry. Its interface is in Russian, for the Russian speakers in
+Israel it is made for; a glossary of Israeli government terms and a fit for menus that grow longer
+in Russian are tuned to the sites they use. Licence: MPL-2.0.
 
 ## Install (unpacked, for yourself)
 
@@ -16,6 +18,11 @@ Chrome → `chrome://extensions` → turn on **Developer mode** → **Load unpac
 public model mirror `igor-markin/tirgum-models`) and, if you want the button next to selected text,
 allow access to all sites. After `git pull && npm run build` press **Reload** on the extension card.
 
+## Chrome Web Store
+
+`npm run pack` builds `dist/tirgum-<version>.zip`. Listing texts, privacy policy, permission
+justifications and screenshots are in [`store/`](store/README.md).
+
 ## Stage 3: whole-page translation
 
 | Path | What |
@@ -23,7 +30,7 @@ allow access to all sites. After `git pull && npm run build` press **Reload** on
 | `src/content/page.ts` | Finds the page's units, sends what is on screen first, follows new content (F1–F4, F10). |
 | `src/content/page/units.ts` | What is translated and what the engine receives: inline markup goes as tags with an id (A3, F7, F9). |
 | `src/content/page/apply.ts` | Puts the translation back into the page's own elements, and brings the original back exactly (F5, F7). |
-| `src/content/page/tooltip.ts` | The original text on hover in mode "Замена" (F5). |
+| `src/content/page/tooltip.ts` | The original text on hover in the «Замена» (Replace) mode (F5). |
 | `src/popup/` | The extension window: the main button, how far it got, how the translation shows (F1, F6, F10). |
 | `src/offscreen/pool.ts` | Several engines side by side; a selection goes before a page, and Stop drops only that tab's queued work. |
 | `bench/page.mjs` | How long the first screen takes with 1, 2 or 3 engines, in the real extension. |
@@ -40,7 +47,7 @@ cores, at most three.
 | `src/offscreen/`, `src/engine/` | Offscreen document with the engine in a Web Worker (A1), Hebrew through English (A2). |
 | `src/lib/models.ts` | Download, SHA-256 check, update and removal of model pairs (F17–F20). The manifest is bundled, so nothing goes online until a click. |
 | `src/content/` | Button next to the selection and the translation window, in a closed Shadow DOM (F11, A4). |
-| `src/options/`, `src/onboarding/` | Settings (Языки, Выделенный текст, О программе) and first run, after the mockups. |
+| `src/options/`, `src/onboarding/` | Settings (Languages, Selected text, About) and first run, after the mockups. |
 | `scripts/check-network.mjs` | P1: the package may name only the allowed addresses. |
 | `e2e/` | Playwright with the extension loaded; models come from a local server (`npm run models` fetches them into `.models`). |
 

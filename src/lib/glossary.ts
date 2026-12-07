@@ -2,15 +2,15 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-// Glossary of Israeli government terms (Igor, 07.12: «Словарь до перевода»). The models get many
+// Glossary of Israeli government terms (Igor, 07.12: a glossary applied before translation). The models get many
 // of them wrong: תעודת זהות became «Удостоверенная личность», האזור האישי «заблухие». Two ways in,
 // both before the engine, both plain code:
 // - a text that is a term and nothing else (a menu item, a button, a field's placeholder) gets
 //   the Russian from the list, without the engine;
 // - inside a sentence, a term with an English hint is replaced by that English. Hebrew → Russian
 //   goes through English anyway, and the English → Russian model then puts the term in the right
-//   case («Подключиться к личному кабинету»). Only hints checked on the models are listed: some
-//   English words pass through untranslated («Скачать payslip»), so most terms have none.
+//   case («Подключиться к личному кабинету», «Connect to the personal account»). Only hints checked on the models are listed: some
+//   English words pass through untranslated («Скачать payslip», «Download payslip»), so most terms have none.
 // Russian put into Hebrew text, or empty placeholders, came out garbled (07.12), so neither is used.
 
 export interface Term {

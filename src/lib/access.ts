@@ -13,7 +13,7 @@ export const MODEL_ORIGINS = [
 ];
 export const ALL_SITES = ['<all_urls>'];
 
-/** P4: access to GitHub on the first «Скачать». Resolves false when the user said no. */
+/** P4: access to GitHub on the first «Скачать» (Download). Resolves false when the user said no. */
 export function requestModelAccess(): Promise<boolean> {
   // no await before request(): Chrome needs the click to still be on (granted access returns true at once)
   return chrome.permissions.request({ origins: MODEL_ORIGINS });
