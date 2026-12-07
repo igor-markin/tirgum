@@ -9,6 +9,7 @@
 
 import { buildNodes, remember, replaceRun, restore, runEnd, type Journal } from './page/apply';
 import { collectAttrs, collectUnits, excluded, OWN, toHtml, type Unit } from './page/units';
+import { russianFont } from './page/font';
 import { Tooltip } from './page/tooltip';
 import { detectScript, type Source } from '../lib/lang';
 import { send, type BatchResult, type PageCommand, type PageStatus } from '../lib/messages';
@@ -367,6 +368,8 @@ class PageTranslator {
       // the unit's nodes are now the translation: a second translation would start from them
       it.unit = { parent, nodes: whole ? Array.from(parent.childNodes) : out, whole };
       if (whole && parent instanceof HTMLElement) this.ltr(parent);
+      if (parent instanceof HTMLElement) this.sans(parent, false);
+      for (const n of out) this.sans(n, true);
     } else {
       const copy = document.createElement('tirgum-tr');
       copy.setAttribute('dir', 'ltr');
@@ -378,14 +381,32 @@ class PageTranslator {
       if (whole) parent.append(copy);
       else parent.insertBefore(copy, runEnd(nodes));
       it.copy = copy;
+      this.sans(copy, true);
     }
+  }
+
+  /** Never serif under Russian text: an element that holds text, and with deep its elements too. */
+  private sans(root: Node, deep: boolean): void {
+    if (!(root instanceof HTMLElement)) return;
+    for (const el of deep ? [root, ...root.querySelectorAll<HTMLElement>('*')] : [root]) {
+      if (!Array.from(el.childNodes).some((n) => n.nodeType === Node.TEXT_NODE && n.nodeValue!.trim())) continue;
+      const font = russianFont(getComputedStyle(el).fontFamily);
+      if (!font) continue;
+      if (!OWN.test(el.tagName)) this.keepStyle(el);
+      el.style.setProperty('font-family', font, 'important');
+    }
+  }
+
+  /** Save an element's dir and style once, to put them back on restore. */
+  private keepStyle(el: HTMLElement): void {
+    if (!this.styles.has(el)) this.styles.set(el, { dir: el.getAttribute('dir'), style: el.getAttribute('style') });
   }
 
   /** F8: Russian reads left to right; the page keeps its layout and alignment. */
   private ltr(el: HTMLElement): void {
     const cs = getComputedStyle(el);
-    if (cs.direction !== 'rtl' || this.styles.has(el)) return;
-    this.styles.set(el, { dir: el.getAttribute('dir'), style: el.getAttribute('style') });
+    if (cs.direction !== 'rtl') return;
+    this.keepStyle(el);
     const align = cs.textAlign === 'start' ? 'right' : cs.textAlign === 'end' ? 'left' : cs.textAlign;
     el.setAttribute('dir', 'ltr');
     el.style.textAlign = align;

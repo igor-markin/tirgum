@@ -237,3 +237,41 @@ test('the shortcut translates and brings the original back (F1)', async () => {
   expect(await page.locator('main').innerHTML()).toBe(before);
   await page.close();
 });
+
+/** The fonts Chrome actually drew a node's text with (DevTools protocol). */
+async function usedFonts(page: Page, sel: string): Promise<string[]> {
+  const cdp = await ctx.newCDPSession(page);
+  await cdp.send('DOM.enable');
+  await cdp.send('CSS.enable');
+  const { root } = await cdp.send('DOM.getDocument', { depth: -1 });
+  const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: sel });
+  const { fonts } = await cdp.send('CSS.getPlatformFontsForNode', { nodeId });
+  await cdp.detach();
+  return fonts.map((f: { familyName: string }) => f.familyName);
+}
+const SERIF_FONT = /serif|times|tinos|georgia|david|frank/i;
+const serifUsed = (fonts: string[]) => fonts.filter((f) => SERIF_FONT.test(f) && !/sans/i.test(f));
+
+test('Russian never shows in a serif font (07.12, Karmiel parking site)', async () => {
+  const page = await openSite('fonts.html');
+  // the check can fail: before translation the page draws these blocks with serif fonts
+  expect(serifUsed(await usedFonts(page, '#times'))).not.toEqual([]);
+  const before = await page.locator('main').innerHTML();
+  await cmd(page, 'page:start');
+  await translated(page).toBe('done');
+  for (const id of ['#heebo', '#times', '#bold', '#bold b', '#sans']) {
+    expect(await text(page, id)).toMatch(CYRILLIC);
+    expect(serifUsed(await usedFonts(page, id)), id).toEqual([]);
+  }
+  // a sans page font is kept as it is
+  expect(await page.locator('#sans').getAttribute('style')).not.toMatch(/font/);
+  await shot(page, '13-page-fonts');
+  await cmd(page, 'page:restore');
+  expect(await page.locator('main').innerHTML()).toBe(before);
+
+  await cmd(page, 'page:mode', { mode: 'bilingual' });
+  await cmd(page, 'page:start');
+  await translated(page).toBe('done');
+  for (const id of ['#heebo tirgum-tr', '#times tirgum-tr', '#bold tirgum-tr b']) expect(serifUsed(await usedFonts(page, id)), id).toEqual([]);
+  await page.close();
+});
