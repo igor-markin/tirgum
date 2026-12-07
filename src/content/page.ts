@@ -10,7 +10,7 @@
 import { buildNodes, remember, replaceRun, restore, runEnd, type Journal } from './page/apply';
 import { collectAttrs, collectPseudo, collectUnits, excluded, OWN, toHtml, type Unit } from './page/units';
 import { russianFont } from './page/font';
-import { boxesAbove, fit, overflowOf, russianTextElements } from './page/fit';
+import { boxesAbove, fit, forgetSizes, overflowOf, russianTextElements } from './page/fit';
 import { Tooltip } from './page/tooltip';
 import { detectScript, type Source } from '../lib/lang';
 import { send, type BatchResult, type PageCommand, type PageStatus } from '../lib/messages';
@@ -67,6 +67,9 @@ class PageTranslator {
   private applying = false;
   /** how far each box near a translated unit ran past its edge before any translation (fit.ts) */
   private overBefore = new WeakMap<HTMLElement, number>();
+  /** boxes around translated text: fitted again when a web font comes or the window narrows */
+  private fitted = new Set<HTMLElement>();
+  private refitQueued = false;
 
   status(): PageStatus {
     // only blocks that have come near the screen count: the rest wait for the scroll (F4)
@@ -133,6 +136,8 @@ class PageTranslator {
 
   /** Follow what comes into view and what the page changes (F4). */
   private watch(): void {
+    document.fonts?.addEventListener('loadingdone', this.refitSoon);
+    addEventListener('resize', this.refitSoon);
     this.io = new IntersectionObserver((entries) => this.onVisible(entries), { rootMargin: '50% 0px' });
     this.mo = new MutationObserver((records) => this.onMutations(records));
     this.mo.observe(document.body, { childList: true, subtree: true, characterData: true });
@@ -200,7 +205,9 @@ class PageTranslator {
       // the whole attribute, so a page style comes back exactly as it was written
       if (s.style === null) el.removeAttribute('style'); else el.setAttribute('style', s.style);
     }
+    forgetSizes(this.styles.keys());
     this.styles.clear();
+    this.fitted.clear();
     for (const a of this.attrJournal.reverse()) a.el.setAttribute(a.attr, a.value);
     this.attrJournal = [];
     for (const el of this.pseudoEls) el.removeAttribute('data-tirgum-p');
@@ -402,12 +409,33 @@ class PageTranslator {
   private fitBoxes(boxes: HTMLElement[]): void {
     const depth = (e: Element) => { let d = 0; for (let p = e.parentElement; p; p = p.parentElement) d++; return d; };
     for (const box of boxes.sort((a, b) => depth(b) - depth(a))) {
-      if ((this.overBefore.get(box) ?? 0) > 1 || overflowOf(box) <= 1) continue;
+      if ((this.overBefore.get(box) ?? 0) > 1) continue;
+      this.fitted.add(box);
+      if (overflowOf(box) <= 1) continue;
       const targets = russianTextElements(box, OWN);
       for (const t of targets) this.keepStyle(t);
       fit(box, targets);
     }
   }
+
+  /**
+   * Fit again later: a site's web font for Cyrillic often loads only once Russian is on the page
+   * (unicode-range), and then the text gets wider than it was when it was measured (taasuka.gov.il,
+   * Rubik, 07.12). Also when the window gets narrower.
+   */
+  private refitSoon = (): void => {
+    if (this.refitQueued || this.mode !== 'replace' && this.mode !== 'bilingual') return;
+    this.refitQueued = true;
+    requestAnimationFrame(() => {
+      this.refitQueued = false;
+      if (this.state === 'idle' || !this.fitted.size) return;
+      const boxes = [...this.fitted].filter((b) => b.isConnected);
+      this.applying = true;
+      this.fitBoxes(boxes);
+      this.mo?.takeRecords();
+      this.applying = false;
+    });
+  };
 
   private show(it: Item, html: string): void {
     const { parent, nodes, whole } = it.unit;

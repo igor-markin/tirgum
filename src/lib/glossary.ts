@@ -56,6 +56,17 @@ export const GLOSSARY: Term[] = [
   { he: ['פנייה ציבורית', 'פניות הציבור', 'פניית ציבור'], ru: 'Обращения граждан' },
   { he: ['פיצויי פיטורין', 'פיצויי פיטורים'], ru: 'Выходное пособие' },
   { he: ['דמי הבראה'], ru: 'Оплата отдыха (дмей авраа)' },
+  { he: ['התחברות דרך חשבון שירות התעסוקה'], ru: 'Вход через учётную запись Службы занятости' },
+  { he: ['ליצירת משתמש', 'יצירת משתמש'], ru: 'Создать пользователя' },
+  // the tax authority (07.12)
+  { he: ['אישורים לצורך ניכוי מס'], ru: 'Справки для вычета налога' },
+  { he: ['מערכת מבזק'], ru: 'Система «Мивзак»' },
+  // parking fines: here דוח is a fine, not a report (Karmiel, 07.12)
+  { he: ['תשלום דוח', 'תשלום דוחות', 'תשלום דוח חניה'], ru: 'Оплата штрафа' },
+  { he: ['בקשה לביטול דוח'], ru: 'Запрос на отмену штрафа' },
+  { he: ['בקשה להסבת דוח'], ru: 'Запрос на перевод штрафа на другого водителя' },
+  { he: ['צפייה בפרטי דוח', 'צפייה בפרטי דוח (כולל תמונות)'], ru: 'Просмотр штрафа (с фотографиями)' },
+  { he: ['דוח חניה', 'דוחות חניה'], ru: 'Штраф за парковку' },
 ];
 
 const HEB = 'א-ת';
@@ -84,13 +95,14 @@ export function wholeTerm(text: string): string | null {
   if (!plain) return null;
   const ru = WHOLE.get(plain);
   if (!ru) return null;
-  // keep the page's own tags around the term (a link, bold): put the Russian inside them
+  // keep the page's own tags around the term (a link, bold, an icon before it): the Russian goes
+  // where the text was
   if (!/<[^>]*>/.test(text)) return ru;
-  const open = text.match(/^\s*((?:<[^/][^>]*>\s*)*)/)![1].trim();
-  const close = text.match(/((?:\s*<\/[^>]+>)*)\s*$/)![1].trim();
-  const inner = text.trim().slice(open.length, text.trim().length - close.length);
+  const open = text.match(/^\s*((?:<[^/][^>]*>\s*|<\/[^>]+>\s*)*)/)![1];
+  const close = text.match(/((?:\s*<[^>]+>)*)\s*$/)![1];
+  const inner = text.slice(open.length, text.length - close.length);
   // one run of text inside the tags: a term split over two elements is left to the engine
-  return !/</.test(inner) && bare(inner) === plain ? open + ru + close : null;
+  return !/</.test(inner) && bare(inner) === plain ? open.trim() + (open.trim() && /<\/?span[^>]*>$/.test(open.trim()) ? ' ' : '') + ru + close.trim() : null;
 }
 
 /**

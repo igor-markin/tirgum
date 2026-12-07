@@ -35,3 +35,17 @@ describe('glossary of government terms', () => {
     }
   });
 });
+
+describe('glossary: icons and parking fines (07.12)', () => {
+  it('a term next to an icon placeholder is still a term alone', () => {
+    expect(wholeTerm('<span data-t="0"></span>אזור אישי')).toBe('<span data-t="0"></span> Личный кабинет');
+    expect(wholeTerm('<a data-t="0"><span data-t="1"></span> אזור אישי</a>')).toBe('<a data-t="0"><span data-t="1"></span> Личный кабинет</a>');
+    expect(wholeTerm('אזור אישי<span data-t="0"></span>')).toBe('Личный кабинет<span data-t="0"></span>');
+  });
+
+  it('here דוח is a fine', () => {
+    expect(wholeTerm('תשלום דוח')).toBe('Оплата штрафа');
+    expect(wholeTerm('בקשה לביטול דוח')).toBe('Запрос на отмену штрафа');
+    expect(wholeTerm('צפייה בפרטי דוח (כולל תמונות)')).toBe('Просмотр штрафа (с фотографиями)');
+  });
+});
