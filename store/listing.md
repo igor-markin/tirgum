@@ -41,13 +41,17 @@ Tools. Alternative: Productivity.
 
 ## Images
 
-- Icon 128×128: `dist/extension/icons/icon-128.png` (the same as in the ZIP).
+- Icon 128×128: `src/icons/icon-128.png` (the same as in the ZIP): 96 px artwork with 16 px of
+  transparent space around it, as the store's image guidelines ask.
 - Screenshots 1280×800, in this order:
   1. `screenshots/1-page.png`: a page in Russian, the original on hover.
   2. `screenshots/2-bilingual.png`: both languages, the translation under each block.
   3. `screenshots/3-selection.png`: translation of selected text.
   4. `screenshots/4-first-run.png`: first run, downloading the languages.
-- The small promo tile 440×280 is optional and not made.
+- Small promo tile 440×280: `promo-440x280.png` (PNG without transparency).
+- The marquee promo tile 1400×560 is optional and not made.
+
+The icon and the promo tile are drawn by `node scripts/icons.mjs` from `src/icons/icon.svg`.
 
 The page in the screenshots is made up (`e2e/pages/store-demo.html`): no real site or logo. To take
 them again: `node scripts/build.mjs --test && node scripts/store-shots.mjs` (needs the models in
