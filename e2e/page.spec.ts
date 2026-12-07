@@ -6,7 +6,7 @@
 // "no network request while translating". Models are downloaded once, from the local copy.
 
 import { chromium, expect, test, type BrowserContext, type Page, type Worker } from '@playwright/test';
-import { mkdirSync, mkdtempSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { Server } from 'node:http';
@@ -387,4 +387,26 @@ test('government terms from the glossary (07.12, taasuka.gov.il)', async () => {
   expect(r.texts[2]).toMatch(/занятости/i);
   const a = await batch(['תעודת זהות', 'טלפון נייד'], false); // placeholders of the login form
   expect(a.texts).toEqual(['Теудат зеут', 'Мобильный телефон']);
+});
+
+test('the menu fits again when a web font for Cyrillic comes later (07.12, taasuka.gov.il, Rubik)', async () => {
+  const page = await openSite('rtl-menu.html');
+  await cmd(page, 'page:mode', { mode: 'replace' });
+  // small enough that the Russian menu fits in the fallback font
+  await page.addStyleTag({ content: '#main-menu a { font-size: 13px; font-family: Late, system-ui }' });
+  await cmd(page, 'page:start');
+  await translated(page).toBe('done');
+  expect((await menu(page)).over).toBeLessThanOrEqual(1);
+  // the site's font for Cyrillic arrives only now, and it is wider
+  const font = readFileSync(resolve(import.meta.dirname, '../node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-cyrillic-400-normal.woff2')).toString('base64');
+  await page.evaluate(async (b64) => {
+    // from a URL, as a site's @font-face loads it: the font set reports loading and loadingdone
+    const face = new FontFace('Late', `url(data:font/woff2;base64,${b64})`, { unicodeRange: 'U+400-45F', sizeAdjust: '160%' } as FontFaceDescriptors);
+    document.fonts.add(face);
+    await face.load();
+  }, font);
+  await expect.poll(async () => (await menu(page)).over).toBeLessThanOrEqual(1);
+  const ru = await menu(page);
+  for (const l of ru.links) expect(l.left, l.text).toBeGreaterThanOrEqual(ru.searchRight - 0.5);
+  await page.close();
 });

@@ -48,6 +48,13 @@ export function setOwn(el: HTMLElement, prop: string, value: string | null): voi
   else el.removeAttribute('style');
 }
 
+const BASE = new WeakMap<HTMLElement, number>();
+
+/** Forget the sizes of elements whose style the page got back (restore). */
+export function forgetSizes(els: Iterable<HTMLElement>): void {
+  for (const e of els) BASE.delete(e);
+}
+
 export type FitResult = 'fits' | 'smaller' | 'wrapped' | 'over';
 
 /**
@@ -58,7 +65,13 @@ export type FitResult = 'fits' | 'smaller' | 'wrapped' | 'over';
 export function fit(box: HTMLElement, targets: HTMLElement[]): FitResult {
   const over = () => overflowOf(box) > 1;
   if (!over() || !targets.length) return 'fits';
-  const base = targets.map((t) => parseFloat(getComputedStyle(t).fontSize));
+  // the size before any fit of ours: a second fit (a web font came, the window got narrower)
+  // starts from it again, so text is never made smaller twice over
+  const base = targets.map((t) => {
+    let b = BASE.get(t);
+    if (b === undefined) BASE.set(t, (b = parseFloat(getComputedStyle(t).fontSize)));
+    return b;
+  });
   for (const t of targets) setOwn(t, 'transition', 'none');
   let result: FitResult = 'over';
   for (let step = 1; result === 'over' && 1 - step * 0.05 >= MIN_SCALE - 1e-9; step++) {
