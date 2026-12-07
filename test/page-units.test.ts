@@ -8,7 +8,7 @@
 // @vitest-environment happy-dom
 
 import { describe, expect, it } from 'vitest';
-import { collectAttrs, collectUnits, toHtml } from '../src/content/page/units';
+import { collectAttrs, collectUnits, contentText, toHtml } from '../src/content/page/units';
 import { buildNodes, remember, replaceRun, restore, runEnd, type Journal } from '../src/content/page/apply';
 
 function body(html: string): HTMLElement {
@@ -138,5 +138,25 @@ describe('putting the translation back', () => {
     const root = body('<div>Lead in<p>Inside</p>Tail out</div>');
     translatePage(root, (h) => ({ 'Lead in': 'Начало', Inside: 'Внутри', 'Tail out': 'Конец' })[h] ?? h);
     expect(root.innerHTML).toBe('<div>Начало<p>Внутри</p>Конец</div>');
+  });
+});
+
+describe('buttons and text from CSS (Bituah Leumi, 07.12)', () => {
+  it('translates a button label as a unit of its own, the button stays a placeholder around it', () => {
+    const got = units('<p>לחצו <button id="b"><span class="label">כניסה</span></button> כדי להיכנס</p><div><button id="c">שלחו לי קוד</button></div>');
+    const html = got.map((u) => toHtml(u.nodes).html);
+    expect(html[0]).toBe('לחצו <span data-t="0"></span> כדי להיכנס');
+    expect(got.map((u) => (u.parent as Element).id || (u.parent as Element).tagName)).toEqual(['P', 'b', 'c']);
+    expect(html[1]).toBe('<span data-t="0">כניסה</span>');
+  });
+
+  it('reads CSS content made of strings only', () => {
+    expect(contentText('"פעולות באתר"')).toBe('פעולות באתר');
+    expect(contentText('"a" "b"')).toBe('ab');
+    expect(contentText('"\\"x\\""')).toBe('"x"');
+    expect(contentText('"\\5d0 "')).toBe('א');
+    expect(contentText('none')).toBeNull();
+    expect(contentText('counter(item) ". "')).toBeNull();
+    expect(contentText('attr(title)')).toBeNull();
   });
 });

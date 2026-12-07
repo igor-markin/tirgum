@@ -8,7 +8,8 @@
 // (mode "replace", original on hover) or under each block (mode "bilingual").
 
 import { buildNodes, remember, replaceRun, restore, runEnd, type Journal } from './page/apply';
-import { collectAttrs, collectUnits, excluded, OWN, toHtml, type Unit } from './page/units';
+import { collectAttrs, collectPseudo, collectUnits, excluded, OWN, toHtml, type Unit } from './page/units';
+import { russianFont } from './page/font';
 import { Tooltip } from './page/tooltip';
 import { detectScript, type Source } from '../lib/lang';
 import { send, type BatchResult, type PageCommand, type PageStatus } from '../lib/messages';
@@ -48,6 +49,12 @@ class PageTranslator {
   private journal: Journal = new Map();
   private styles = new Map<HTMLElement, { dir: string | null; style: string | null }>();
   private attrJournal: { el: Element; attr: string; value: string }[] = [];
+  /** text from CSS (::before, ::after): one rule each, in a style element of ours */
+  private pseudoRules = new Map<string, string>();
+  private pseudoIds = new WeakMap<Element, number>();
+  private pseudoEls = new Set<Element>();
+  private pseudoNext = 0;
+  private pseudoStyle: HTMLStyleElement | null = null;
   /** P3: translations of this tab, in memory only */
   private cache = new Map<string, string>();
   private inFlight = 0;
@@ -190,6 +197,11 @@ class PageTranslator {
     this.styles.clear();
     for (const a of this.attrJournal.reverse()) a.el.setAttribute(a.attr, a.value);
     this.attrJournal = [];
+    for (const el of this.pseudoEls) el.removeAttribute('data-tirgum-p');
+    this.pseudoEls.clear();
+    this.pseudoRules.clear();
+    this.pseudoStyle?.remove();
+    this.pseudoStyle = null;
   }
 
   /** Units and attributes under an element, new ones only. */
@@ -209,6 +221,12 @@ class PageTranslator {
     for (const { el, attr } of collectAttrs(root)) {
       if (this.attrs.some((a) => a.el === el && a.attr === attr)) continue;
       const value = el.getAttribute(attr)!;
+      const lang = detectScript(value);
+      if (lang !== 'he' && lang !== 'en') continue;
+      this.attrs.push({ el, attr, source: lang, value, state: 'pending' });
+    }
+    for (const { el, attr, value } of collectPseudo(root)) {
+      if (this.attrs.some((a) => a.el === el && a.attr === attr)) continue;
       const lang = detectScript(value);
       if (lang !== 'he' && lang !== 'en') continue;
       this.attrs.push({ el, attr, source: lang, value, state: 'pending' });
@@ -367,6 +385,8 @@ class PageTranslator {
       // the unit's nodes are now the translation: a second translation would start from them
       it.unit = { parent, nodes: whole ? Array.from(parent.childNodes) : out, whole };
       if (whole && parent instanceof HTMLElement) this.ltr(parent);
+      if (parent instanceof HTMLElement) this.sans(parent, false);
+      for (const n of out) this.sans(n, true);
     } else {
       const copy = document.createElement('tirgum-tr');
       copy.setAttribute('dir', 'ltr');
@@ -378,23 +398,60 @@ class PageTranslator {
       if (whole) parent.append(copy);
       else parent.insertBefore(copy, runEnd(nodes));
       it.copy = copy;
+      this.sans(copy, true);
     }
+  }
+
+  /** Never serif under Russian text: an element that holds text, and with deep its elements too. */
+  private sans(root: Node, deep: boolean): void {
+    if (!(root instanceof HTMLElement)) return;
+    for (const el of deep ? [root, ...root.querySelectorAll<HTMLElement>('*')] : [root]) {
+      if (!Array.from(el.childNodes).some((n) => n.nodeType === Node.TEXT_NODE && n.nodeValue!.trim())) continue;
+      const font = russianFont(getComputedStyle(el).fontFamily);
+      if (!font) continue;
+      if (!OWN.test(el.tagName)) this.keepStyle(el);
+      addStyle(el, `font-family: ${font} !important`);
+    }
+  }
+
+  /** Save an element's dir and style once, to put them back on restore. */
+  private keepStyle(el: HTMLElement): void {
+    if (!this.styles.has(el)) this.styles.set(el, { dir: el.getAttribute('dir'), style: el.getAttribute('style') });
   }
 
   /** F8: Russian reads left to right; the page keeps its layout and alignment. */
   private ltr(el: HTMLElement): void {
     const cs = getComputedStyle(el);
-    if (cs.direction !== 'rtl' || this.styles.has(el)) return;
-    this.styles.set(el, { dir: el.getAttribute('dir'), style: el.getAttribute('style') });
+    if (cs.direction !== 'rtl') return;
+    this.keepStyle(el);
     const align = cs.textAlign === 'start' ? 'right' : cs.textAlign === 'end' ? 'left' : cs.textAlign;
     el.setAttribute('dir', 'ltr');
-    el.style.textAlign = align;
+    addStyle(el, `text-align: ${align}`);
   }
 
   private setAttr(a: AttrItem, value: string): void {
+    if (a.attr.startsWith('::')) return this.setPseudo(a, value);
     if (this.mode === 'bilingual' && a.attr !== 'title') return; // placeholders and alt stay as they are
     this.attrJournal.push({ el: a.el, attr: a.attr, value: a.el.getAttribute(a.attr) ?? a.value });
     a.el.setAttribute(a.attr, this.mode === 'bilingual' ? `${a.value}\n${value}` : value);
+  }
+
+  /** Text the page puts in with CSS: our rule wins over the page's, the original comes back on restore. */
+  private setPseudo(a: AttrItem, value: string): void {
+    if (this.mode === 'bilingual') return; // like alt and placeholder: the original stays
+    let id = this.pseudoIds.get(a.el);
+    if (id === undefined) this.pseudoIds.set(a.el, (id = this.pseudoNext++));
+    const font = russianFont(getComputedStyle(a.el, a.attr).fontFamily);
+    const css = (t: string) => '"' + t.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\A ') + '"';
+    this.pseudoRules.set(`${id}${a.attr}`,
+      `[data-tirgum-p="${id}"]${a.attr}{content:${css(value)} !important;${font ? `font-family:${font} !important;` : ''}}`);
+    a.el.setAttribute('data-tirgum-p', String(id));
+    this.pseudoEls.add(a.el);
+    if (!this.pseudoStyle?.isConnected) {
+      this.pseudoStyle = document.createElement('style');
+      (document.head ?? document.documentElement).append(this.pseudoStyle);
+    }
+    this.pseudoStyle.textContent = [...this.pseudoRules.values()].join('\n');
   }
 
   /** F5: the original text of the translated unit under the pointer. */
@@ -405,6 +462,16 @@ class PageTranslator {
     }
     return null;
   }
+}
+
+/**
+ * Add a declaration to an element's style attribute. Through the attribute, not el.style: Chrome
+ * writes a changed el.style back to the attribute lazily, and after a restore that removed the
+ * attribute it could come back as style="".
+ */
+function addStyle(el: HTMLElement, decl: string): void {
+  const old = (el.getAttribute('style') ?? '').trim();
+  el.setAttribute('style', old ? `${old.replace(/;?$/, ';')} ${decl}` : decl);
 }
 
 const ACCENT_INK = 'oklch(43% 0.2 262)';
