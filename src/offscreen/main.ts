@@ -7,6 +7,7 @@
 
 import { BUNDLED_MANIFEST, MODELS_MANIFEST_URL, TEST_BUILD } from '../lib/config';
 import { detectScript, pairsFor, toPieces, type Source } from '../lib/lang';
+import { wholeTerm, withHints } from '../lib/glossary';
 import type { BatchResult, Request, TranslateResult } from '../lib/messages';
 import { MAX_SELECTION } from '../lib/messages';
 import { ModelManager, parseManifest } from '../lib/models';
@@ -63,7 +64,9 @@ async function translate(m: ModelManager, text: string): Promise<TranslateResult
   if (source !== 'he' && source !== 'en') return { ok: false, error: 'unsupported' };
   try {
     // all pieces in one batch; wrapped lines are joined first (see toPieces)
-    const paras = toPieces(clean);
+    const alone = source === 'he' ? wholeTerm(clean) : null;
+    if (alone) return { ok: true, text: alone, source };
+    const paras = toPieces(source === 'he' ? withHints(clean, false) : clean);
     const out = await onEngine(m, source, PRIORITY.selection, undefined,
       (e) => e.call({ type: 'translate', source, texts: paras.flat(), html: false }) as Promise<string[]>);
     let at = 0;
@@ -77,9 +80,13 @@ async function translate(m: ModelManager, text: string): Promise<TranslateResult
 /** F1–F10: a batch of page units (HTML) or attributes (text) from one tab. */
 async function batch(m: ModelManager, q: Extract<Request, { type: 'page:batch' }>, owner: string): Promise<BatchResult> {
   try {
-    const texts = await onEngine(m, q.source, q.visible ? PRIORITY.visible : PRIORITY.rest, owner,
-      (e) => e.call({ type: 'translate', source: q.source, texts: q.texts, html: q.html }) as Promise<string[]>);
-    return { ok: true, texts };
+    // the glossary first (Hebrew only): a term alone needs no engine, a term in a sentence gets a hint
+    const whole = q.texts.map((t) => (q.source === 'he' ? wholeTerm(t) : null));
+    const rest = q.texts.filter((_, i) => whole[i] === null).map((t) => (q.source === 'he' ? withHints(t, q.html) : t));
+    const out = rest.length ? await onEngine(m, q.source, q.visible ? PRIORITY.visible : PRIORITY.rest, owner,
+      (e) => e.call({ type: 'translate', source: q.source, texts: rest, html: q.html }) as Promise<string[]>) : [];
+    let at = 0;
+    return { ok: true, texts: whole.map((w) => w ?? out[at++]) };
   } catch (e) {
     return failure(e);
   }
