@@ -375,3 +375,16 @@ test('a menu row that does not wrap still fits: no item under the search field (
   expect(await page.locator('html').innerHTML()).toBe(before);
   await page.close();
 });
+
+test('government terms from the glossary (07.12, taasuka.gov.il)', async () => {
+  const batch = (texts: string[], html: boolean) => sw.evaluate(({ texts, html }) =>
+    (globalThis as any).tirgumTest.offscreen({ type: 'page:batch', session: 'glossary', tabId: 1, source: 'he', texts, html, visible: true }), { texts, html });
+  const r = await batch(['<b data-t="0">איתור לשכה</b>', 'הרשמה לאזור האישי אינה מהווה רישום בלשכה', 'האזור האישי בשירות התעסוקה'], true);
+  expect(r.ok).toBe(true);
+  expect(r.texts[0]).toBe('<b data-t="0">Найти отделение</b>'); // the models: «Об обнаружение Бюро»
+  expect(r.texts[1]).toMatch(/личн\S* кабинет/i); // the models: «на личное заблухие»
+  expect(r.texts[2]).toMatch(/Личный кабинет/); // the models: «Персональный Сфера Занятий»
+  expect(r.texts[2]).toMatch(/занятости/i);
+  const a = await batch(['תעודת זהות', 'טלפון נייד'], false); // placeholders of the login form
+  expect(a.texts).toEqual(['Теудат зеут', 'Мобильный телефон']);
+});
