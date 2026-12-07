@@ -1,0 +1,239 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+// T2 for stage 3: the whole page translated in the real extension. Covers F1–F10 and
+// "no network request while translating". Models are downloaded once, from the local copy.
+
+import { chromium, expect, test, type BrowserContext, type Page, type Worker } from '@playwright/test';
+import { mkdirSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import type { Server } from 'node:http';
+import { PORT, startServer } from './server.mjs';
+
+const EXT = resolve(import.meta.dirname, '../dist/test-extension');
+const SHOTS = resolve(import.meta.dirname, '../test-results/screens');
+const BASE = `http://127.0.0.1:${PORT}`;
+const CYRILLIC = /[а-яё]{3,}/i;
+const HEBREW = /[֐-׿]/;
+
+let server: Server;
+let ctx: BrowserContext;
+let sw: Worker;
+let extId: string;
+
+test.describe.configure({ mode: 'serial' });
+
+test.beforeAll(async () => {
+  server = await startServer();
+  mkdirSync(SHOTS, { recursive: true });
+  ctx = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'tirgum-page-')), {
+    channel: 'chromium',
+    args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, '--lang=ru'],
+    locale: 'ru-RU',
+    viewport: { width: 1100, height: 760 },
+  });
+  sw = ctx.serviceWorkers()[0] ?? (await ctx.waitForEvent('serviceworker'));
+  extId = new URL(sw.url()).host;
+  // models once for all tests in this file
+  const first = ctx.pages().find((p) => p.url().includes('onboarding')) ?? (await ctx.waitForEvent('page'));
+  await first.waitForURL(/onboarding/);
+  await first.getByRole('button', { name: /^Скачать / }).click();
+  await expect(first.getByText('Языки скачаны и проверены')).toBeVisible({ timeout: 90_000 });
+  await first.close();
+});
+
+test.afterAll(async () => {
+  await ctx?.close();
+  server?.close();
+});
+
+const log = async (): Promise<string[]> => (await fetch(`${BASE}/__log`)).json();
+const shot = (page: Page, name: string) => page.screenshot({ path: join(SHOTS, name + '.png') });
+
+/** Open a page of the test site with the page script in it, as the popup does. */
+async function openSite(file = 'site.html'): Promise<Page> {
+  const page = await ctx.newPage();
+  await page.goto(`${BASE}/pages/${file}`);
+  await inject(page);
+  return page;
+}
+
+async function inject(page: Page): Promise<void> {
+  await sw.evaluate(async (url) => {
+    const [tab] = await chrome.tabs.query({ url });
+    await chrome.scripting.executeScript({ target: { tabId: tab.id! }, files: ['page.js'] });
+  }, page.url());
+}
+
+/** Send a command to the page script and get its status back (what the popup does). */
+async function cmd(page: Page, type: string, extra: Record<string, unknown> = {}): Promise<any> {
+  return sw.evaluate(async ({ url, type, extra }) => {
+    const [tab] = await chrome.tabs.query({ url });
+    return chrome.tabs.sendMessage(tab.id!, { type, ...extra });
+  }, { url: page.url(), type, extra });
+}
+
+const translated = (page: Page) => expect.poll(() => cmd(page, 'page:status').then((s) => s.state), { timeout: 60_000 });
+const text = (page: Page, sel: string) => page.locator(sel).innerText();
+
+test('translates the page in place, keeping links and markup (F1, F5, F7)', async () => {
+  const page = await openSite();
+  await log();
+  await cmd(page, 'page:start');
+  await translated(page).toBe('done');
+
+  expect(await text(page, '#title')).toMatch(CYRILLIC);
+  expect(await text(page, '#lead')).toMatch(CYRILLIC);
+  // the link and the bold inside it are the page's own elements, in place
+  const link = page.locator('#link a#more');
+  await expect(link).toHaveAttribute('href', '/clinic');
+  expect(await link.innerText()).toMatch(CYRILLIC);
+  await expect(page.locator('#link a#more b')).toHaveCount(1);
+  expect(await text(page, '#when')).toMatch(CYRILLIC);
+  expect(await text(page, '#cell')).toMatch(CYRILLIC);
+  // F7: code, translate="no" and a Russian block stay as they were
+  await expect(page.locator('#code code')).toHaveText('npm run build');
+  expect(await text(page, '#skip')).toMatch(HEBREW);
+  expect(await text(page, '#ru')).toBe('Это уже по-русски.');
+  // F9: attributes
+  await expect(page.locator('#pic')).toHaveAttribute('alt', CYRILLIC);
+  await expect(page.locator('#field')).toHaveAttribute('placeholder', CYRILLIC);
+  // F8: Russian reads left to right, the page keeps its direction
+  await expect(page.locator('#title')).toHaveAttribute('dir', 'ltr');
+  expect(await page.locator('html').getAttribute('dir')).toBe('rtl');
+  // P1: nothing went to the network while translating
+  expect(await log()).toEqual([]);
+  await shot(page, '9-page-replace');
+  await page.close();
+});
+
+test('the original comes back exactly (F1)', async () => {
+  const page = await openSite();
+  const before = await page.locator('main').innerHTML();
+  await cmd(page, 'page:start');
+  await translated(page).toBe('done');
+  expect(await page.locator('main').innerHTML()).not.toBe(before);
+  await cmd(page, 'page:restore');
+  expect(await page.locator('main').innerHTML()).toBe(before);
+  expect(await page.locator('#title').getAttribute('dir')).toBeNull();
+  await page.close();
+});
+
+test('shows the original on hover (F5)', async () => {
+  const page = await openSite();
+  await cmd(page, 'page:start');
+  await translated(page).toBe('done');
+  await page.locator('#lead').hover();
+  const tip = page.locator('tirgum-tip .tip');
+  await expect(tip).toBeVisible({ timeout: 5000 });
+  await expect(tip.locator('.head')).toHaveText('Оригинал на иврите');
+  expect(await tip.locator('.he').innerText()).toMatch(HEBREW);
+  await shot(page, '10-page-tooltip');
+  await page.close();
+});
+
+test('bilingual mode puts the translation under each block (F6)', async () => {
+  const page = await openSite();
+  await cmd(page, 'page:mode', { mode: 'bilingual' });
+  await cmd(page, 'page:start');
+  await translated(page).toBe('done');
+  expect(await text(page, '#title')).toMatch(HEBREW); // the original stays
+  const copy = page.locator('#lead tirgum-tr');
+  await expect(copy).toHaveCount(1);
+  expect(await copy.innerText()).toMatch(CYRILLIC);
+  await expect(copy).toHaveAttribute('dir', 'ltr');
+  await expect(copy.locator('tirgum-badge')).toHaveText('RU'); // the colour is not the only sign
+  await shot(page, '11-page-bilingual');
+
+  // F6: the mode is remembered for the site and switching redraws without new work
+  await cmd(page, 'page:mode', { mode: 'replace' });
+  await expect(page.locator('tirgum-tr')).toHaveCount(0);
+  expect(await text(page, '#title')).toMatch(CYRILLIC);
+  await page.close();
+
+  const again = await openSite();
+  expect((await cmd(again, 'page:status')).mode).toBe('replace');
+  await again.close();
+});
+
+test('on screen first, then the rest as it scrolls (F4)', async () => {
+  const page = await openSite();
+  await cmd(page, 'page:start');
+  // the first screen is done while the block 4000 px down is still Hebrew
+  await expect.poll(() => text(page, '#lead'), { timeout: 60_000 }).toMatch(CYRILLIC);
+  expect(await text(page, '#far')).toMatch(HEBREW);
+  await page.locator('#far').scrollIntoViewIfNeeded();
+  await expect.poll(() => text(page, '#far'), { timeout: 60_000 }).toMatch(CYRILLIC);
+  await page.close();
+});
+
+test('new blocks are translated by themselves (F4)', async () => {
+  const page = await openSite();
+  await cmd(page, 'page:start');
+  await translated(page).toBe('done');
+  await page.locator('#more-news').click();
+  await expect.poll(() => text(page, '#added'), { timeout: 60_000 }).toMatch(CYRILLIC);
+  await page.close();
+});
+
+test('Stop ends the translation and keeps what is done (F10)', async () => {
+  const page = await openSite('news-he.html');
+  // stop once the first blocks are with the engines, whatever the speed of the machine
+  await cmd(page, 'page:start');
+  await expect.poll(() => cmd(page, 'page:status').then((s) => s.sent - s.done), { timeout: 30_000 }).toBeGreaterThan(0);
+  const stopped = await cmd(page, 'page:stop');
+  expect(stopped.state).toBe('stopped');
+  // batches already running on an engine still arrive; queued ones are dropped and go back to
+  // waiting, so when it settles everything handed out is done and nothing new was sent
+  await expect.poll(() => cmd(page, 'page:status').then((s) => s.sent - s.done), { timeout: 30_000 }).toBe(0);
+  const settled = await cmd(page, 'page:status');
+  expect(settled.state).toBe('stopped');
+  expect(settled.sent).toBeLessThanOrEqual(stopped.sent);
+  await page.waitForTimeout(1500);
+  expect(await cmd(page, 'page:status')).toMatchObject({ state: 'stopped', done: settled.done, sent: settled.sent });
+  // and the translation can be picked up again
+  await cmd(page, 'page:start');
+  await translated(page).toBe('done');
+  await page.close();
+});
+
+test('a page in Russian or another language is not translated (F2)', async () => {
+  const page = await ctx.newPage();
+  await page.goto(`${BASE}/pages/ru.html`);
+  await inject(page);
+  expect((await cmd(page, 'page:status')).state).toBe('russian');
+  expect((await cmd(page, 'page:start')).state).toBe('russian');
+  await page.goto(`${BASE}/pages/fr.html`);
+  await inject(page);
+  expect((await cmd(page, 'page:start')).state).toBe('unsupported');
+  await page.close();
+});
+
+test('the popup shows the page, its language and the mode (F1, F6)', async () => {
+  // Chrome gives no way to drive the real popup from Playwright, so the popup page is opened in
+  // a tab: it then looks at itself, where extensions may not run, and says so.
+  const popup = await ctx.newPage();
+  await popup.goto(`chrome-extension://${extId}/popup/index.html`);
+  await expect(popup.getByText('На этой странице Chrome не разрешает расширениям работать. Откройте обычный сайт.')).toBeVisible();
+  await expect(popup.getByRole('button', { name: 'Настройки' })).toBeVisible();
+  await shot(popup, '12-popup');
+  await popup.close();
+});
+
+test('the shortcut translates and brings the original back (F1)', async () => {
+  const page = await openSite();
+  const before = await page.locator('main').innerHTML();
+  await sw.evaluate(async (url) => {
+    const [tab] = await chrome.tabs.query({ url });
+    await (globalThis as any).tirgumTest.togglePage(tab.id!);
+  }, page.url());
+  await translated(page).toBe('done');
+  await sw.evaluate(async (url) => {
+    const [tab] = await chrome.tabs.query({ url });
+    await (globalThis as any).tirgumTest.togglePage(tab.id!);
+  }, page.url());
+  expect(await page.locator('main').innerHTML()).toBe(before);
+  await page.close();
+});

@@ -69,20 +69,20 @@ const bubble = (page: Page) => page.locator('tirgum-translate');
 test('first run opens on install and makes no network request by itself (F23, P1)', async () => {
   const page = ctx.pages().find((p) => p.url().includes('onboarding')) ?? (await ctx.waitForEvent('page'));
   await page.waitForURL(/onboarding/);
-  await expect(page.getByRole('button', { name: 'Скачать 57,9 МБ' })).toBeVisible();
-  await expect(page.getByText('Иврит → русский: 2 набора, 57,9 МБ.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Скачать 69,3 МБ' })).toBeVisible();
+  await expect(page.getByText('Иврит → русский: 2 набора, 69,3 МБ.')).toBeVisible();
   expect(await log()).toEqual([]);
   await shot(page, '1-first-run');
 });
 
 test('downloads both pairs with progress and checks them (F18, F19)', async () => {
   const page = ctx.pages().find((p) => p.url().includes('onboarding'))!;
-  await page.getByRole('button', { name: 'Скачать 57,9 МБ' }).click();
+  await page.getByRole('button', { name: 'Скачать 69,3 МБ' }).click();
   await expect(page.getByText('Языки скачаны и проверены')).toBeVisible({ timeout: 60_000 });
   const got = await log();
   expect(got[0]).toBe('manifest.json');
   expect(got.slice(1).sort()).toEqual([
-    'enru-2.1-lex.50.50.enru.s2t.bin', 'enru-2.1-model.enru.intgemm.alphas.bin', 'enru-2.1-vocab.enru.spm',
+    'enru-2.0-lex.50.50.enru.s2t.bin', 'enru-2.0-model.enru.intgemm.alphas.bin', 'enru-2.0-vocab.enru.spm',
     'heen-1.0-lex.50.50.heen.s2t.bin', 'heen-1.0-model.heen.intgemm.alphas.bin', 'heen-1.0-vocab.heen.spm',
   ]);
 });
@@ -164,7 +164,7 @@ test('Languages screen: installed pairs, remove, translate says what is missing 
   await expect(he.getByText('Установлен')).toBeVisible();
   await expect(en.getByText('Установлен')).toBeVisible();
   await expect(he.getByText('Версия 1.0, 22,6 МБ, лицензия MPL-2.0')).toBeVisible();
-  await expect(en.getByText('Версия 2.1, 35,2 МБ, лицензия MPL-2.0')).toBeVisible();
+  await expect(en.getByText('Версия 2.0, 46,7 МБ, лицензия MPL-2.0')).toBeVisible();
   await shot(opts, '5-languages');
   await he.getByRole('button', { name: 'Удалить' }).click();
   await expect(he.getByText('Не скачан')).toBeVisible();

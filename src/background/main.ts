@@ -56,8 +56,19 @@ chrome.permissions.onAdded.addListener(() => void syncSelectionScript());
 chrome.permissions.onRemoved.addListener(() => void syncSelectionScript());
 chrome.storage.onChanged.addListener((changes) => { if (changes.settings) void syncSelectionScript(); });
 
-// Stage 2 has no popup yet: the toolbar button opens the settings.
-chrome.action.onClicked.addListener(() => void chrome.runtime.openOptionsPage());
+// F1: the shortcut translates the open page or brings the original back. The toolbar button
+// opens the popup (popup/index.html), which does the same with a button.
+async function togglePage(tabId: number): Promise<void> {
+  try {
+    await chrome.scripting.executeScript({ target: { tabId }, files: ['page.js'] });
+  } catch {
+    return; // chrome:// pages, the Web Store: Chrome does not let extensions in
+  }
+  await chrome.tabs.sendMessage(tabId, { type: 'page:toggle' }).catch(() => {});
+}
+chrome.commands.onCommand.addListener((command, tab) => {
+  if (command === 'translate-page' && tab?.id) void togglePage(tab.id);
+});
 
 // F12: translate the selection from the context menu and show it in the page.
 async function onMenu(info: chrome.contextMenus.OnClickData, tab?: chrome.tabs.Tab): Promise<void> {
@@ -81,12 +92,14 @@ chrome.runtime.onMessage.addListener((msg: { target?: string; type: string; tab?
     void chrome.tabs.create({ url: chrome.runtime.getURL('options/index.html' + (msg.tab ? '#' + msg.tab : '')) });
     return false;
   }
-  offscreen(msg as Request).then(sendResponse, (e) => sendResponse({ ok: false, error: 'engine', detail: String(e) }));
+  // page batches are tied to their tab, so Stop in one tab does not touch another
+  const req = { ...(msg as Request), tabId: _sender.tab?.id } as Request & { tabId?: number };
+  offscreen(req as Request).then(sendResponse, (e) => sendResponse({ ok: false, error: 'engine', detail: String(e) }));
   return true;
 });
 
 // Test builds expose the router to Playwright, which cannot click Chrome's own menus.
 declare const __TEST__: boolean;
 if (__TEST__) {
-  (globalThis as any).tirgumTest = { offscreen, syncSelectionScript, onMenu };
+  (globalThis as any).tirgumTest = { offscreen, syncSelectionScript, onMenu, togglePage };
 }

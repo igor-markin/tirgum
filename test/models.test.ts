@@ -127,6 +127,20 @@ describe('ModelManager', () => {
     expect((await store.listFiles()).every((a) => a.startsWith('enru-2.1'))).toBe(true);
   });
 
+  it('offers to replace a version the mirror no longer ships, even with an older one (07.12: en→ru 2.0)', async () => {
+    const was = makeRelease([{ from: 'en', to: 'ru', version: '2.1' }]);
+    const m1 = new ModelManager(store, 'https://example.test/manifest.json', undefined, fetcher(was));
+    await m1.init();
+    await m1.download('enru');
+    const now = makeRelease([{ from: 'en', to: 'ru', version: '2.0' }]);
+    const m2 = new ModelManager(store, 'https://example.test/manifest.json', undefined, fetcher(now));
+    await m2.init();
+    expect(m2.state().pairs.find((x) => x.pair === 'enru')).toMatchObject({ installedVersion: '2.1', updateAvailable: true });
+    await m2.download('enru');
+    expect(m2.state().pairs.find((x) => x.pair === 'enru')).toMatchObject({ installedVersion: '2.0', updateAvailable: false });
+    expect((await store.listFiles()).every((a) => a.startsWith('enru-2.0'))).toBe(true);
+  });
+
   it('a failed update keeps the old version working', async () => {
     const v1 = makeRelease([{ from: 'en', to: 'ru', version: '2.0' }]);
     const m1 = new ModelManager(store, 'https://example.test/manifest.json', undefined, fetcher(v1));

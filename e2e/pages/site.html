@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<meta charset="utf-8">
+<title>קופת החולים</title>
+<link rel="icon" href="data:,">
+<body style="font-size:18px;padding:32px;font-family:system-ui">
+<header>
+  <div id="brand">קופת החולים</div>
+  <nav><a href="#a">ראשי</a> <a href="#b">שירותים</a></nav>
+</header>
+<main>
+  <h1 id="title">חיסון נגד שפעת לילדים</h1>
+  <p id="lead">קופת החולים מזמינה אתכם לחסן את הילדים נגד שפעת.</p>
+  <p id="link">את החיסון אפשר לקבל <a href="/clinic" id="more"><b>במרפאה</b> הקרובה</a> לביתכם.</p>
+  <ul>
+    <li id="when"><b>מתי:</b> מאוקטובר עד מרץ</li>
+    <li id="price">המחיר: בחינם לחברי הקופה</li>
+  </ul>
+  <table><tr><td id="cell">שעות הפתיחה</td><td>08:00–16:00</td></tr></table>
+  <p id="code">הפקודה <code>npm run build</code> בונה את התוסף.</p>
+  <p id="skip" translate="no">אין לתרגם את השורה הזאת.</p>
+  <img id="pic" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="ילד מחייך" title="תמונה">
+  <form><input id="field" placeholder="הקלידו עיר"></form>
+  <p id="ru" dir="ltr" lang="ru">Это уже по-русски.</p>
+  <div id="far" style="margin-top:4000px">שעות הקבלה של המרפאה.</div>
+</main>
+<button id="more-news" onclick="addNews()">עוד</button>
+<div id="feed"></div>
+<script>
+  function addNews() {
+    const p = document.createElement('p');
+    p.id = 'added';
+    p.textContent = 'הודעה חדשה מהקופה.';
+    document.getElementById('feed').append(p);
+  }
+</script>
+</body>
+</html>

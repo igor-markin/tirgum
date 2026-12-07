@@ -17,7 +17,7 @@ const root = resolve(import.meta.dirname, '..');
 const test = process.argv.includes('--test');
 const out = resolve(root, 'dist', test ? 'test-extension' : 'extension');
 export const TEST_PORT = 8765;
-const RELEASE = 'https://github.com/igor-markin/tirgum-models/releases/download/models-v1/';
+const RELEASE = 'https://github.com/igor-markin/tirgum-models/releases/download/models-v2/';
 const LOCAL = `http://127.0.0.1:${TEST_PORT}/`;
 
 const manifest = JSON.parse(readFileSync(resolve(root, 'models/manifest.json'), 'utf8'));
@@ -48,6 +48,7 @@ await build({
     rolldownOptions: {
       input: {
         options: resolve(root, 'src/options/index.html'),
+        popup: resolve(root, 'src/popup/index.html'),
         onboarding: resolve(root, 'src/onboarding/index.html'),
         offscreen: resolve(root, 'src/offscreen/offscreen.html'),
       },
@@ -60,6 +61,7 @@ for (const [name, entry, format] of [
   ['background', 'src/background/main.ts', 'es'],
   ['selection', 'src/content/selection.ts', 'iife'],
   ['result', 'src/content/result.ts', 'iife'],
+  ['page', 'src/content/page.ts', 'iife'],
 ]) {
   await build({
     ...common,

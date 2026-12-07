@@ -12,11 +12,42 @@ export type Request =
   | { type: 'models:cancel'; pair: string }
   | { type: 'models:remove'; pair: string }
   | { type: 'models:refresh' }
-  | { type: 'open-options'; tab?: string };
+  | { type: 'open-options'; tab?: string }
+  /** a page's units (html) or attributes (text) from one translation session of a tab */
+  | { type: 'page:batch'; session: string; source: 'he' | 'en'; texts: string[]; html: boolean; visible: boolean }
+  /** Stop: drop that session's queued batches */
+  | { type: 'page:cancel'; session: string }
+  /** test builds: how many engines may run side by side */
+  | { type: 'engines:set'; count: number };
 
 export type TranslateResult =
   | { ok: true; text: string; source: 'he' | 'en' }
   | { ok: false; error: 'no-models' | 'unsupported' | 'too-long' | 'engine'; detail?: string };
+
+export type BatchResult =
+  | { ok: true; texts: string[] }
+  | { ok: false; error: 'no-models' | 'engine' | 'cancelled'; detail?: string };
+
+/** What the page script answers about its translation (popup, F10). */
+export interface PageStatus {
+  state: 'idle' | 'translating' | 'done' | 'stopped' | 'unsupported' | 'russian' | 'no-models' | 'error';
+  source: 'he' | 'en' | null;
+  mode: 'replace' | 'bilingual';
+  done: number;
+  /** blocks handed to the engines, done or not: after Stop, done never goes past it */
+  sent: number;
+  total: number;
+  detail?: string;
+}
+
+/** Messages the background and the popup send to the page script. */
+export type PageCommand =
+  | { type: 'page:status' }
+  | { type: 'page:start' }
+  | { type: 'page:toggle' }
+  | { type: 'page:restore' }
+  | { type: 'page:stop' }
+  | { type: 'page:mode'; mode: 'replace' | 'bilingual' };
 
 /** Broadcast by the offscreen document whenever model state changes. */
 export type Broadcast = { type: 'models:changed'; state: ModelsState };

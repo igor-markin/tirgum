@@ -165,7 +165,8 @@ export class ModelManager {
         available: offer ? { version: offer.version, size: offer.files.reduce((s, f) => s + f.size, 0) } : null,
         installedVersion: inst,
         status: live ? 'downloading' : error ? 'error' : inst ? 'installed' : 'none',
-        updateAvailable: !!(inst && offer && newer(offer.version, inst)),
+        // any other offered version replaces the installed one: newer, or an older one we chose to ship (07.12: en→ru 2.0 instead of 2.1)
+        updateAvailable: !!(inst && offer && offer.version !== inst),
         ...(live ? { progress: { done: live.done, total: live.total } } : {}),
         ...(error ? { error } : {}),
       };

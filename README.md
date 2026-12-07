@@ -12,9 +12,25 @@ npm ci && npm run build
 ```
 
 Chrome → `chrome://extensions` → turn on **Developer mode** → **Load unpacked** → choose
-`dist/extension`. The first-run page opens by itself: download the languages (57.9 MB from the
+`dist/extension`. The first-run page opens by itself: download the languages (69.3 MB from the
 public model mirror `igor-markin/tirgum-models`) and, if you want the button next to selected text,
 allow access to all sites. After `git pull && npm run build` press **Reload** on the extension card.
+
+## Stage 3: whole-page translation
+
+| Path | What |
+|---|---|
+| `src/content/page.ts` | Finds the page's units, sends what is on screen first, follows new content (F1–F4, F10). |
+| `src/content/page/units.ts` | What is translated and what the engine receives: inline markup goes as tags with an id (A3, F7, F9). |
+| `src/content/page/apply.ts` | Puts the translation back into the page's own elements, and brings the original back exactly (F5, F7). |
+| `src/content/page/tooltip.ts` | The original text on hover in mode "Замена" (F5). |
+| `src/popup/` | The extension window: the main button, how far it got, how the translation shows (F1, F6, F10). |
+| `src/offscreen/pool.ts` | Several engines side by side; a selection goes before a page, and Stop drops only that tab's queued work. |
+| `bench/page.mjs` | How long the first screen takes with 1, 2 or 3 engines, in the real extension. |
+
+First screen of a Hebrew news page (23 blocks), cloud Chromium 158 on 4 cores, two runs each:
+one engine 3.1 / 2.2 s, two engines 1.6 / 1.1 s, three engines 1.6 / 0.8 s. The default is half the
+cores, at most three.
 
 ## Stage 2: selected text and languages
 
@@ -37,7 +53,7 @@ npm run check      # types, unit tests, build + P1, end-to-end tests
 | Path | What |
 |---|---|
 | `engine/` | Pinned engine: `bergamot-translator.wasm` (v0.6.0, WASM 3.0) and its JS glue, with `lock.json` (sizes, SHA-256, sources). |
-| `models/lock.json` | Pinned Mozilla models: he→en 1.0, en→ru 2.1 (shipped) and en→ru 2.0 (kept for comparison). |
+| `models/lock.json` | Pinned Mozilla models: he→en 1.0, en→ru 2.0 (shipped since 07.12, as Firefox on computers) and en→ru 2.1 (the lighter build Firefox gives Android, kept for comparison). |
 | `scripts/mirror.py` | One command: checks the engine, downloads and verifies every model file, copies the engine source with all submodules, builds `manifest.json`, `NOTICE`, `SHA256SUMS` into `dist/release`. |
 | `scripts/publish.sh` | Uploads `dist/release` as a GitHub release and verifies each asset by downloading it back. |
 | `bench/run.py` | Speed and quality (chrF++) of the engine in a real browser; results go outside the repo. |

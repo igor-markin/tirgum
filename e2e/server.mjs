@@ -3,7 +3,7 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 // Local stand-in for GitHub Releases and for web pages in the end-to-end tests.
-//   /manifest.json, /<asset>   the models-v1 release (files from MODELS_DIR), URLs rewritten to here
+//   /manifest.json, /<asset>   the model release (files from MODELS_DIR), URLs rewritten to here
 //   /pages/<file>              test pages from e2e/pages
 //   /__log                     GET: requests since the last reset, then reset
 //   /__mode?corrupt=<asset>    corrupt one asset (empty value: none); &offline=1 answers 503

@@ -1,0 +1,460 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+// Page translation (F1–F10). The background or the popup injects this script into the open tab
+// (activeTab) and sends it commands. It finds the units of the page (units.ts), sends what is on
+// screen first and the rest after, follows new content, and shows the translation in place
+// (mode "replace", original on hover) or under each block (mode "bilingual").
+
+import { buildNodes, remember, replaceRun, restore, runEnd, type Journal } from './page/apply';
+import { collectAttrs, collectUnits, excluded, OWN, toHtml, type Unit } from './page/units';
+import { Tooltip } from './page/tooltip';
+import { detectScript, type Source } from '../lib/lang';
+import { send, type BatchResult, type PageCommand, type PageStatus } from '../lib/messages';
+
+type Mode = PageStatus['mode'];
+
+interface Item {
+  unit: Unit;
+  source: Source;
+  html: string;
+  refs: Element[];
+  text: string;
+  visible: boolean;
+  /** has come near the screen at least once: only then is it translated (F4) */
+  seen: boolean;
+  state: 'pending' | 'sent' | 'done';
+  /** where the translation went: the bilingual copy, to remove it on restore */
+  copy?: Element;
+}
+interface AttrItem { el: Element; attr: string; source: Source; value: string; state: 'pending' | 'sent' | 'done' }
+
+/** Batches: a few units each, so the first screen comes back fast and engines share the work. */
+const BATCH_UNITS = 8;
+const BATCH_CHARS = 1500;
+/** Batches in flight: enough to keep three engines busy. */
+const IN_FLIGHT = 4;
+
+class PageTranslator {
+  state: PageStatus['state'] = 'idle';
+  source: Source | null = null;
+  mode: Mode = 'replace';
+  detail?: string;
+  private session = '';
+  private items: Item[] = [];
+  private attrs: AttrItem[] = [];
+  private byParent = new WeakMap<Element, Item[]>();
+  private journal: Journal = new Map();
+  private styles = new Map<HTMLElement, { dir: string | null; style: string | null }>();
+  private attrJournal: { el: Element; attr: string; value: string }[] = [];
+  /** P3: translations of this tab, in memory only */
+  private cache = new Map<string, string>();
+  private inFlight = 0;
+  /** the visibility observer has reported at least once: before that nothing is known */
+  private sawVisible = false;
+  private io: IntersectionObserver | null = null;
+  private mo: MutationObserver | null = null;
+  private tooltip = new Tooltip();
+  private applying = false;
+
+  status(): PageStatus {
+    // only blocks that have come near the screen count: the rest wait for the scroll (F4)
+    const total = this.items.filter((i) => i.seen).length + this.attrs.length;
+    const done = this.items.filter((i) => i.state === 'done').length + this.attrs.filter((a) => a.state === 'done').length;
+    const sent = this.items.filter((i) => i.state !== 'pending').length + this.attrs.filter((a) => a.state !== 'pending').length;
+    return { state: this.state, source: this.source, mode: this.mode, done, sent, total, detail: this.detail };
+  }
+
+  /**
+   * F2, A7: the language of the page from its text, with Chrome's own detector, which works
+   * offline and needs no permission. It tells French from English, which letters cannot. If it
+   * answers nothing (very short pages), the script of the letters decides.
+   */
+  async detect(): Promise<Source | 'ru' | 'other'> {
+    const sample = (document.body?.innerText ?? '').replace(/\s+/g, ' ').slice(0, 20000);
+    const byScript = detectScript(sample);
+    try {
+      const { languages } = await chrome.i18n.detectLanguage(sample);
+      const best = languages.filter((l) => l.percentage >= 30).sort((a, b) => b.percentage - a.percentage)[0];
+      if (!best) return byScript;
+      const code = best.language.split('-')[0];
+      if (code === 'he' || code === 'iw') return 'he';
+      if (code === 'en') return 'en';
+      if (code === 'ru') return 'ru';
+      return 'other';
+    } catch {
+      return byScript;
+    }
+  }
+
+  async loadMode(): Promise<void> {
+    const { siteModes } = await chrome.storage.local.get('siteModes') as { siteModes?: Record<string, string> };
+    const m = (siteModes ?? {})[location.hostname];
+    if (m === 'replace' || m === 'bilingual') this.mode = m;
+  }
+
+  async start(): Promise<void> {
+    if (this.state === 'translating' || this.state === 'done') return;
+    // after Stop or an error the page is part Russian already: carry on, do not detect again
+    if (this.state === 'stopped' || this.state === 'error') return this.resume();
+    const lang = await this.detect();
+    if (lang === 'ru') { this.state = 'russian'; return; }
+    if (lang !== 'he' && lang !== 'en') { this.state = 'unsupported'; return; }
+    this.source = lang;
+    this.state = 'translating';
+    this.detail = undefined;
+    this.session = Math.random().toString(36).slice(2);
+    this.sawVisible = false;
+    this.watch();
+    this.add(document.body);
+    this.tooltip.enable(this.mode === 'replace', (el) => this.originalOf(el));
+    this.pump();
+  }
+
+  /** Carry on after Stop or an error, with the units already found. */
+  private resume(): void {
+    this.state = 'translating';
+    this.detail = undefined;
+    this.session = Math.random().toString(36).slice(2);
+    this.watch();
+    this.pump();
+  }
+
+  /** Follow what comes into view and what the page changes (F4). */
+  private watch(): void {
+    this.io = new IntersectionObserver((entries) => this.onVisible(entries), { rootMargin: '50% 0px' });
+    this.mo = new MutationObserver((records) => this.onMutations(records));
+    this.mo.observe(document.body, { childList: true, subtree: true, characterData: true });
+    for (const it of this.items) this.io.observe(it.unit.parent);
+  }
+
+  /** Stop (F10): nothing new is sent; what is translated stays. */
+  stop(): void {
+    if (this.state !== 'translating') return;
+    this.state = 'stopped';
+    this.disconnect();
+    void send({ type: 'page:cancel', session: this.session });
+  }
+
+  /** F1: back to the original page. */
+  restore(): void {
+    if (this.state === 'translating') void send({ type: 'page:cancel', session: this.session });
+    this.disconnect();
+    this.applying = true;
+    this.undoAll();
+    this.applying = false;
+    this.items = [];
+    this.attrs = [];
+    this.byParent = new WeakMap();
+    this.inFlight = 0;
+    this.state = 'idle';
+    this.tooltip.enable(false, () => null);
+  }
+
+  /** F6: switch how the translation shows; it is remembered for the site. */
+  async setMode(mode: Mode): Promise<void> {
+    if (mode === this.mode) return;
+    this.mode = mode;
+    const { siteModes } = await chrome.storage.local.get('siteModes');
+    await chrome.storage.local.set({ siteModes: { ...(siteModes ?? {}), [location.hostname]: mode } });
+    if (this.state === 'idle' || this.state === 'unsupported' || this.state === 'russian') return;
+    // redraw what is done from the cache: no new work for the engines
+    this.mo?.takeRecords();
+    this.applying = true;
+    this.undoAll();
+    for (const it of this.items) if (it.state === 'done') {
+      it.refs = toHtml(it.unit.nodes).refs; // the same elements, original children again
+      this.show(it, this.cache.get(it.source + it.html) ?? '');
+    }
+    for (const a of this.attrs) if (a.state === 'done') this.setAttr(a, this.cache.get(a.source + a.value) ?? a.value);
+    this.mo?.takeRecords();
+    this.applying = false;
+    this.tooltip.enable(this.mode === 'replace', (el) => this.originalOf(el));
+  }
+
+  private disconnect(): void {
+    this.io?.disconnect();
+    this.mo?.disconnect();
+    this.io = this.mo = null;
+  }
+
+  private undoAll(): void {
+    for (const it of this.items) { it.copy?.remove(); it.copy = undefined; }
+    restore(this.journal);
+    for (const [el, s] of this.styles) {
+      if (s.dir === null) el.removeAttribute('dir'); else el.setAttribute('dir', s.dir);
+      // the whole attribute, so a page style comes back exactly as it was written
+      if (s.style === null) el.removeAttribute('style'); else el.setAttribute('style', s.style);
+    }
+    this.styles.clear();
+    for (const a of this.attrJournal.reverse()) a.el.setAttribute(a.attr, a.value);
+    this.attrJournal = [];
+  }
+
+  /** Units and attributes under an element, new ones only. */
+  private add(root: Element): void {
+    for (const unit of collectUnits(root)) {
+      if (this.byParent.get(unit.parent)?.some((i) => i.unit.nodes[0] === unit.nodes[0])) continue;
+      const { html, refs, text } = toHtml(unit.nodes);
+      const lang = detectScript(text);
+      if (lang !== 'he' && lang !== 'en') continue; // Russian or another language: leave it
+      const item: Item = { unit, source: lang, html, refs, text, visible: false, seen: false, state: 'pending' };
+      this.items.push(item);
+      const list = this.byParent.get(unit.parent) ?? [];
+      list.push(item);
+      this.byParent.set(unit.parent, list);
+      this.io?.observe(unit.parent);
+    }
+    for (const { el, attr } of collectAttrs(root)) {
+      if (this.attrs.some((a) => a.el === el && a.attr === attr)) continue;
+      const value = el.getAttribute(attr)!;
+      const lang = detectScript(value);
+      if (lang !== 'he' && lang !== 'en') continue;
+      this.attrs.push({ el, attr, source: lang, value, state: 'pending' });
+    }
+  }
+
+  private onVisible(entries: IntersectionObserverEntry[]): void {
+    this.sawVisible = true;
+    let any = false;
+    for (const e of entries) {
+      for (const it of this.byParent.get(e.target) ?? []) {
+        if (it.visible !== e.isIntersecting) { it.visible = e.isIntersecting; any = true; }
+        if (e.isIntersecting && !it.seen) { it.seen = true; any = true; }
+      }
+    }
+    if (any) {
+      if (this.state === 'done') this.state = 'translating'; // scrolled to blocks not yet translated
+      this.pump();
+    }
+  }
+
+  /** F4: new and changed blocks (feeds, lazy loading) are translated as they come. */
+  private onMutations(records: MutationRecord[]): void {
+    if (this.applying || this.state !== 'translating' && this.state !== 'done') return;
+    const roots = new Set<Element>();
+    for (const r of records) {
+      const target = r.target.nodeType === 1 ? (r.target as Element) : r.target.parentElement;
+      if (!target || target.closest('tirgum-tr, tirgum-tip, tirgum-translate')) continue;
+      if (r.type === 'childList') {
+        for (const n of Array.from(r.addedNodes)) {
+          if (n.nodeType === 1 && !OWN.test((n as Element).tagName)) roots.add(n as Element);
+          else if (n.nodeType === 3) roots.add(target);
+        }
+      } else {
+        roots.add(target);
+      }
+    }
+    let added = false;
+    for (const el of roots) {
+      if (!el.isConnected || el.closest('[translate="no"],.notranslate') || insideExcluded(el)) continue;
+      // a text change inside a translated unit: translate that unit again
+      const block = blockOf(el);
+      const before = this.items.length;
+      this.forget(block);
+      this.add(block);
+      added ||= this.items.length !== before || true;
+    }
+    if (added) {
+      if (this.state === 'done') this.state = 'translating';
+      this.pump();
+    }
+  }
+
+  /** Drop items whose nodes the page replaced, so they can be found again. */
+  private forget(block: Element): void {
+    const stale = this.byParent.get(block)?.filter((i) => i.unit.nodes.some((n) => !n.isConnected || n.parentNode !== block));
+    if (!stale?.length) return;
+    this.items = this.items.filter((i) => !stale.includes(i));
+    this.byParent.set(block, (this.byParent.get(block) ?? []).filter((i) => !stale.includes(i)));
+  }
+
+  private pump(): void {
+    if (this.state !== 'translating') return;
+    while (this.inFlight < IN_FLIGHT) {
+      // F4: what is on or near the screen; the rest waits until the page is scrolled to it
+      const visible = this.items.filter((i) => i.state === 'pending' && i.visible);
+      const pick = visible.length ? visible : this.items.filter((i) => i.state === 'pending' && i.seen);
+      if (!pick.length) break;
+      const source = pick[0].source;
+      const batch: Item[] = [];
+      let chars = 0;
+      for (const it of pick) {
+        if (it.source !== source) continue;
+        const hit = this.cache.get(it.source + it.html);
+        if (hit !== undefined) { it.state = 'done'; this.apply(it, hit); continue; }
+        if (batch.length >= BATCH_UNITS || (batch.length && chars + it.html.length > BATCH_CHARS)) break;
+        batch.push(it);
+        chars += it.html.length;
+      }
+      if (!batch.length) continue;
+      for (const it of batch) it.state = 'sent';
+      this.inFlight++;
+      void this.sendBatch(batch, visible.length > 0);
+    }
+    if (this.inFlight < IN_FLIGHT) this.pumpAttrs();
+    const waiting = this.items.some((i) => i.seen && i.state !== 'done') || this.attrs.some((a) => a.state !== 'done');
+    if (this.inFlight === 0 && !waiting && this.sawVisible) this.state = 'done';
+  }
+
+  private pumpAttrs(): void {
+    const pending = this.attrs.filter((a) => a.state === 'pending');
+    if (!pending.length) return;
+    const source = pending[0].source;
+    const batch = pending.filter((a) => a.source === source).slice(0, 32);
+    for (const a of batch) a.state = 'sent';
+    this.inFlight++;
+    const session = this.session;
+    send<BatchResult>({ type: 'page:batch', session, source, texts: batch.map((a) => a.value), html: false, visible: false })
+      .catch((e): BatchResult => ({ ok: false, error: 'engine', detail: String(e) }))
+      .then((r) => {
+        if (session !== this.session) return;
+        this.inFlight--;
+        if (!r.ok) return this.fail(r);
+        this.applying = true;
+        batch.forEach((a, i) => { this.cache.set(a.source + a.value, r.texts[i]); this.setAttr(a, r.texts[i]); a.state = 'done'; });
+        this.mo?.takeRecords();
+        this.applying = false;
+        this.pump();
+      });
+  }
+
+  private async sendBatch(batch: Item[], visible: boolean): Promise<void> {
+    const session = this.session;
+    const r = await send<BatchResult>({ type: 'page:batch', session, source: batch[0].source, texts: batch.map((i) => i.html), html: true, visible })
+      .catch((e): BatchResult => ({ ok: false, error: 'engine', detail: String(e) }));
+    if (session !== this.session || this.state === 'idle') return;
+    this.inFlight--;
+    if (!r.ok) {
+      for (const it of batch) if (it.state === 'sent') it.state = 'pending';
+      if (r.error !== 'cancelled') this.fail(r);
+      return;
+    }
+    batch.forEach((it, i) => {
+      this.cache.set(it.source + it.html, r.texts[i]);
+      it.state = 'done';
+      this.apply(it, r.texts[i]);
+    });
+    this.pump();
+  }
+
+  private fail(r: Extract<BatchResult, { ok: false }>): void {
+    if (this.state !== 'translating') return;
+    this.state = r.error === 'no-models' ? 'no-models' : 'error';
+    this.detail = r.detail;
+    this.disconnect();
+    void send({ type: 'page:cancel', session: this.session });
+  }
+
+  /** Show one translated unit, unless the page has changed it meanwhile. */
+  private apply(it: Item, html: string): void {
+    if (this.state === 'stopped' && !it.unit.nodes.length) return;
+    if (it.unit.nodes.some((n) => n.parentNode !== it.unit.parent)) return; // the page replaced it
+    this.applying = true;
+    this.show(it, html);
+    this.mo?.takeRecords();
+    this.applying = false;
+  }
+
+  private show(it: Item, html: string): void {
+    const { parent, nodes, whole } = it.unit;
+    if (this.mode === 'replace') {
+      const after = runEnd(nodes);
+      remember(this.journal, parent);
+      const out = buildNodes(html, it.refs, true, this.journal);
+      replaceRun(parent, nodes, out, after);
+      // the unit's nodes are now the translation: a second translation would start from them
+      it.unit = { parent, nodes: whole ? Array.from(parent.childNodes) : out, whole };
+      if (whole && parent instanceof HTMLElement) this.ltr(parent);
+    } else {
+      const copy = document.createElement('tirgum-tr');
+      copy.setAttribute('dir', 'ltr');
+      copy.setAttribute('lang', 'ru');
+      copy.setAttribute('translate', 'no');
+      const rtl = getComputedStyle(parent).direction === 'rtl';
+      copy.style.cssText = `display:block;margin:.25em 0 0;color:${ACCENT_INK};text-align:${rtl ? 'right' : 'left'};unicode-bidi:isolate`;
+      copy.append(...buildNodes(html, it.refs, false, this.journal), badge());
+      if (whole) parent.append(copy);
+      else parent.insertBefore(copy, runEnd(nodes));
+      it.copy = copy;
+    }
+  }
+
+  /** F8: Russian reads left to right; the page keeps its layout and alignment. */
+  private ltr(el: HTMLElement): void {
+    const cs = getComputedStyle(el);
+    if (cs.direction !== 'rtl' || this.styles.has(el)) return;
+    this.styles.set(el, { dir: el.getAttribute('dir'), style: el.getAttribute('style') });
+    const align = cs.textAlign === 'start' ? 'right' : cs.textAlign === 'end' ? 'left' : cs.textAlign;
+    el.setAttribute('dir', 'ltr');
+    el.style.textAlign = align;
+  }
+
+  private setAttr(a: AttrItem, value: string): void {
+    if (this.mode === 'bilingual' && a.attr !== 'title') return; // placeholders and alt stay as they are
+    this.attrJournal.push({ el: a.el, attr: a.attr, value: a.el.getAttribute(a.attr) ?? a.value });
+    a.el.setAttribute(a.attr, this.mode === 'bilingual' ? `${a.value}\n${value}` : value);
+  }
+
+  /** F5: the original text of the translated unit under the pointer. */
+  private originalOf(el: Element): { text: string; source: Source } | null {
+    for (let e: Element | null = el; e && e !== document.body; e = e.parentElement) {
+      const items = this.byParent.get(e)?.filter((i) => i.state === 'done');
+      if (items?.length) return { text: items.map((i) => i.text).join(' '), source: items[0].source };
+    }
+    return null;
+  }
+}
+
+const ACCENT_INK = 'oklch(43% 0.2 262)';
+
+/** "RU" next to each bilingual translation: not only the colour tells it apart. */
+function badge(): HTMLElement {
+  const b = document.createElement('tirgum-badge');
+  b.setAttribute('aria-hidden', 'true');
+  b.textContent = 'RU';
+  b.style.cssText = 'display:inline-block;margin-inline-start:8px;padding:0 3px;font:700 11px/1.4 system-ui,sans-serif;border:1px solid currentColor;border-radius:3px;vertical-align:middle';
+  return b;
+}
+
+function insideExcluded(el: Element): boolean {
+  for (let e: Element | null = el; e; e = e.parentElement) if (excluded(e)) return true;
+  return false;
+}
+
+/** The nearest element that is not inline: where units are looked for after a change. */
+function blockOf(el: Element): Element {
+  let e: Element = el;
+  while (e.parentElement && e !== document.body && getComputedStyle(e).display.startsWith('inline')) e = e.parentElement;
+  return e;
+}
+
+const g = globalThis as unknown as { __tirgumPage?: PageTranslator };
+if (!g.__tirgumPage) {
+  const page = (g.__tirgumPage = new PageTranslator());
+  const ready = page.loadMode();
+  chrome.runtime.onMessage.addListener((msg: PageCommand, _sender, sendResponse) => {
+    if (!msg?.type?.startsWith('page:')) return false;
+    void ready.then(async () => {
+      switch (msg.type) {
+        case 'page:start': await page.start(); break;
+        case 'page:toggle':
+          if (page.state === 'idle' || page.state === 'unsupported' || page.state === 'russian') await page.start();
+          else page.restore();
+          break;
+        case 'page:restore': page.restore(); break;
+        case 'page:stop': page.stop(); break;
+        case 'page:mode': await page.setMode(msg.mode); break;
+      }
+      if (page.state === 'idle' && msg.type === 'page:status') {
+        const lang = await page.detect();
+        sendResponse({ ...page.status(), source: lang === 'he' || lang === 'en' ? lang : null, state: lang === 'ru' ? 'russian' : lang === 'other' ? 'unsupported' : 'idle' });
+        return;
+      }
+      sendResponse(page.status());
+    });
+    return true;
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') page['tooltip'].hide(); }, true);
+}
