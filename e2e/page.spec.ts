@@ -342,3 +342,36 @@ test('labels keep the page layout: text does not run under a radio circle (07.12
   expect(await page.locator('html').innerHTML()).toBe(before);
   await page.close();
 });
+
+/** Where the menu's links are, and whether the menu runs past its box. */
+async function menu(page: Page) {
+  return page.evaluate(() => {
+    const ul = document.querySelector('#main-menu')!;
+    const search = document.querySelector('#search')!.getBoundingClientRect();
+    const links = [...ul.querySelectorAll('a')].map((a) => ({ left: a.getBoundingClientRect().left, size: parseFloat(getComputedStyle(a).fontSize), text: a.textContent! }));
+    return { over: ul.scrollWidth - ul.clientWidth, searchRight: search.right, links };
+  });
+}
+
+test('a menu row that does not wrap still fits: no item under the search field (07.12, taasuka.gov.il)', async () => {
+  const page = await openSite('rtl-menu.html');
+  await cmd(page, 'page:mode', { mode: 'replace' });
+  const before = await page.locator('html').innerHTML();
+  const he = await menu(page);
+  expect(he.over).toBeLessThanOrEqual(1);
+  await cmd(page, 'page:start');
+  await translated(page).toBe('done');
+  await page.waitForTimeout(400); // the page's own transition, had we left it on
+  const ru = await menu(page);
+  for (const l of ru.links) {
+    expect(l.text).toMatch(CYRILLIC);
+    expect(l.left, l.text).toBeGreaterThanOrEqual(ru.searchRight - 0.5);
+    expect(l.size, l.text).toBeGreaterThanOrEqual(22 * 0.8 - 0.01);
+  }
+  expect(ru.over).toBeLessThanOrEqual(1);
+  // caret 'initial': Playwright otherwise leaves style="" on the input it hides the caret in
+  await page.screenshot({ path: join(SHOTS, '16-page-rtl-menu.png'), caret: 'initial' });
+  await cmd(page, 'page:restore');
+  expect(await page.locator('html').innerHTML()).toBe(before);
+  await page.close();
+});
