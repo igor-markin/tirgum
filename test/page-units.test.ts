@@ -32,6 +32,13 @@ function translatePage(root: HTMLElement, fake: (html: string) => string, reuse 
 }
 
 describe('collectUnits', () => {
+  it('makes a link or label laid out as a block a unit of its own', () => {
+    expect(htmlOf('<div><label style="display:block">Name</label><input><label style="display:block">Phone</label><input></div>'))
+      .toEqual(['Name', 'Phone']);
+    expect(htmlOf('<header style="display:flex"><b>Site</b><a href="#" style="display:block">Account</a><a href="#" style="display:block">Pay</a></header>'))
+      .toEqual(['<b data-t="0">Site</b>', 'Account', 'Pay']);
+  });
+
   it('makes one unit of a paragraph, heading, list item and table cell', () => {
     expect(htmlOf('<h1>Head</h1><p>Text</p><ul><li>One</li><li>Two</li></ul>'))
       .toEqual(['Head', 'Text', 'One', 'Two']);

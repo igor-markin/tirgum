@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<meta charset="utf-8">
+<title>שירות לתושב</title>
+<link rel="icon" href="data:,">
+<style>
+  /* a made-up service site for the store screenshots: no real organization */
+  body { margin: 0; font: 18px/1.6 system-ui, sans-serif; color: #1d2433; background: #f4f6fb; }
+  header { background: #1f3a68; color: #fff; padding: 14px 48px; display: flex; gap: 32px; align-items: center; }
+  header b { font-size: 22px; margin-inline-end: auto; }
+  header a { color: #fff; text-decoration: none; }
+  main { max-width: 1100px; margin: 32px auto; display: grid; grid-template-columns: 1fr 360px; gap: 32px; padding: 0 32px; }
+  article, aside { background: #fff; border-radius: 12px; padding: 24px 32px; box-shadow: 0 1px 3px #0001; }
+  h1 { margin: 0 0 8px; font-size: 30px; color: #1f3a68; }
+  label { display: block; margin: 14px 0 4px; font-weight: 600; }
+  input { width: 100%; box-sizing: border-box; padding: 10px; border: 1px solid #b8c2d6; border-radius: 8px; font: inherit; }
+  button { margin-top: 18px; width: 100%; padding: 12px; border: 0; border-radius: 8px; background: #1f3a68; color: #fff; font: 600 18px system-ui; }
+</style>
+<body>
+<header><b>שירות לתושב</b><a href="#">אזור אישי</a><a href="#">תשלומים</a><a href="#">צור קשר</a></header>
+<main>
+  <article>
+    <h1>הגשת בקשה להנחה בארנונה</h1>
+    <p id="intro">ניתן להגיש בקשה להנחה בארנונה באופן מקוון, בכל שעה ובכל מקום. יש לצרף צילום של תעודת זהות ואישור הכנסות משלושת החודשים האחרונים.</p>
+    <p>הבקשה תיבדק תוך שלושים יום, והתשובה תישלח אליכם בדואר אלקטרוני. אם יהיה צורך במסמכים נוספים, נתקשר אליכם.</p>
+    <p>שימו לב: ההנחה ניתנת לשנה אחת בלבד, ויש להגיש בקשה חדשה בכל שנה.</p>
+  </article>
+  <aside>
+    <h2 style="margin:0;color:#1f3a68">כניסה לאזור האישי</h2>
+    <label for="id">תעודת זהות</label><input id="id" placeholder="תעודת זהות">
+    <label for="ph">טלפון נייד</label><input id="ph" placeholder="טלפון נייד">
+    <button type="button">שלח קוד אימות</button>
+  </aside>
+</main>
+</body>
+</html>
