@@ -419,14 +419,18 @@ class PageTranslator {
     if (!this.styles.has(el)) this.styles.set(el, { dir: el.getAttribute('dir'), style: el.getAttribute('style') });
   }
 
-  /** F8: Russian reads left to right; the page keeps its layout and alignment. */
+  /**
+   * F8: Russian reads left to right, the page keeps its layout. Not dir="ltr": that flips the
+   * element's logical sides (padding-inline-start, start alignment), and text ran under radio
+   * circles on taasuka.gov.il (07.12). unicode-bidi: plaintext takes each paragraph's direction
+   * from its own text; the element stays rtl, and its alignment is kept as it was drawn.
+   */
   private ltr(el: HTMLElement): void {
     const cs = getComputedStyle(el);
     if (cs.direction !== 'rtl') return;
     this.keepStyle(el);
     const align = cs.textAlign === 'start' ? 'right' : cs.textAlign === 'end' ? 'left' : cs.textAlign;
-    el.setAttribute('dir', 'ltr');
-    addStyle(el, `text-align: ${align}`);
+    addStyle(el, `unicode-bidi: plaintext; text-align: ${align}`);
   }
 
   private setAttr(a: AttrItem, value: string): void {

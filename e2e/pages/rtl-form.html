@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<meta charset="utf-8">
+<title>שירות התעסוקה</title>
+<link rel="icon" href="data:,">
+<style>
+  /* like taasuka.gov.il: the radio circle sits at the right, the label leaves room with a logical padding */
+  .opt { position: relative; display: inline-block; padding-inline-start: 30px; margin: 8px; }
+  .opt::before { content: ""; position: absolute; right: 0; top: 2px; width: 20px; height: 20px; border: 2px solid #1a5a96; border-radius: 50%; box-sizing: border-box; }
+</style>
+<body style="font-size:18px;padding:32px;font-family:system-ui">
+<main>
+  <p id="ask">איך תרצו לקבל את הקוד?</p>
+  <div id="mail" class="opt">דואר אלקטרוני</div>
+  <div id="sms" class="opt">הודעת טקסט</div>
+  <div id="voice" class="opt">הודעה קולית</div>
+</main>

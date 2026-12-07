@@ -100,8 +100,8 @@ test('translates the page in place, keeping links and markup (F1, F5, F7)', asyn
   // F9: attributes
   await expect(page.locator('#pic')).toHaveAttribute('alt', CYRILLIC);
   await expect(page.locator('#field')).toHaveAttribute('placeholder', CYRILLIC);
-  // F8: Russian reads left to right, the page keeps its direction
-  await expect(page.locator('#title')).toHaveAttribute('dir', 'ltr');
+  // F8: Russian reads left to right, the page keeps its direction and layout
+  expect(await page.locator('#title').evaluate((el) => getComputedStyle(el).unicodeBidi)).toBe('plaintext');
   expect(await page.locator('html').getAttribute('dir')).toBe('rtl');
   // P1: nothing went to the network while translating
   expect(await log()).toEqual([]);
@@ -117,7 +117,7 @@ test('the original comes back exactly (F1)', async () => {
   expect(await page.locator('main').innerHTML()).not.toBe(before);
   await cmd(page, 'page:restore');
   expect(await page.locator('main').innerHTML()).toBe(before);
-  expect(await page.locator('#title').getAttribute('dir')).toBeNull();
+  expect(await page.locator('#title').getAttribute('style')).toBeNull();
   await page.close();
 });
 
@@ -298,6 +298,47 @@ test('translates button labels and text that CSS puts in (07.12, Bituah Leumi lo
   await shot(page, '14-page-buttons-css');
   await cmd(page, 'page:restore');
   expect(await side()).toBe('"פעולות באתר"');
+  expect(await page.locator('html').innerHTML()).toBe(before);
+  await page.close();
+});
+
+/** Where the text of an element is drawn, and where its ::before circle is. */
+async function boxes(page: Page, sel: string) {
+  return page.locator(sel).evaluate((el) => {
+    const r = document.createRange();
+    r.selectNodeContents(el);
+    const t = r.getBoundingClientRect();
+    const box = el.getBoundingClientRect();
+    const b = getComputedStyle(el, '::before');
+    const right = parseFloat(b.right);
+    const circle = { left: box.right - right - parseFloat(b.width), right: box.right - right };
+    const text = el.textContent!;
+    const char = (i: number) => { const c = document.createRange(); const n = el.firstChild!; c.setStart(n, i); c.setEnd(n, i + 1); return c.getBoundingClientRect(); };
+    return { text: { left: t.left, right: t.right }, circle, first: char(0).left, last: char(text.length - 1).left, dir: getComputedStyle(el).direction };
+  });
+}
+
+test('labels keep the page layout: text does not run under a radio circle (07.12, taasuka.gov.il)', async () => {
+  const page = await openSite('rtl-form.html');
+  await cmd(page, 'page:mode', { mode: 'replace' });
+  const before = await page.locator('html').innerHTML();
+  for (const id of ['#mail', '#sms', '#voice']) {
+    const b = await boxes(page, id);
+    expect(b.text.right, id).toBeLessThanOrEqual(b.circle.left + 0.5);
+  }
+  await cmd(page, 'page:start');
+  await translated(page).toBe('done');
+  for (const id of ['#mail', '#sms', '#voice']) {
+    expect(await text(page, id)).toMatch(CYRILLIC);
+    const b = await boxes(page, id);
+    expect(b.text.right, id).toBeLessThanOrEqual(b.circle.left + 0.5);
+    expect(b.dir, id).toBe('rtl'); // the page's layout stays as it was
+  }
+  // Russian reads left to right: the question mark ends the line on the right
+  const ask = await boxes(page, '#ask');
+  expect(ask.last).toBeGreaterThan(ask.first);
+  await shot(page, '15-page-rtl-form');
+  await cmd(page, 'page:restore');
   expect(await page.locator('html').innerHTML()).toBe(before);
   await page.close();
 });
