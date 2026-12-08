@@ -6,7 +6,7 @@
 // worker sleeps. It answers only messages the background addresses to it.
 
 import { BUNDLED_MANIFEST, MODELS_MANIFEST_URL, TEST_BUILD } from '../lib/config';
-import { detectScript, pairsFor, toPieces, type Source } from '../lib/lang';
+import { detectScript, HE_PAIR, pairsFor, toPieces, type HeModel, type Source } from '../lib/lang';
 import { wholeTerm, withHints } from '../lib/glossary';
 import type { BatchResult, Request, TranslateResult } from '../lib/messages';
 import { MAX_SELECTION } from '../lib/messages';
@@ -34,18 +34,28 @@ async function ensureLoaded(m: ModelManager, e: Engine, pairs: string[]): Promis
     if (e.loaded.get(pair) === state.installedVersion) continue;
     const f = await m.files(pair);
     if (!f) return false;
-    await e.call({ type: 'load', pair, version: f.version, model: f.model, lex: f.lex, vocab: f.vocab }, [f.model, f.lex, f.vocab]);
+    const bufs = Object.values(f.files) as ArrayBuffer[];
+    await e.call({ type: 'load', pair, version: f.version, files: f.files as Record<string, ArrayBuffer>, config: f.config }, bufs);
     e.loaded.set(pair, f.version);
+  }
+  // one Hebrew model per engine: the other one is dropped (big takes about 240 MB in every engine)
+  for (const other of Object.values(HE_PAIR)) {
+    if (!pairs.includes(other) && pairs.some((p) => p.startsWith('heen')) && e.loaded.delete(other)) await e.call({ type: 'unload', pair: other });
   }
   return true;
 }
 
+/** The Hebrew model to use: big only when chosen and downloaded, else Mozilla's tiny. */
+function heModel(m: ModelManager, want?: HeModel): HeModel {
+  return want === 'big' && m.isInstalled(HE_PAIR.big) ? 'big' : 'tiny';
+}
+
 class NoModels extends Error {}
 
-function onEngine<T>(m: ModelManager, source: Source, priority: number, owner: string | undefined,
+function onEngine<T>(m: ModelManager, source: Source, he: HeModel, priority: number, owner: string | undefined,
   work: (e: Engine) => Promise<T>): Promise<T> {
   return pool.run(priority, async (e) => {
-    if (!(await ensureLoaded(m, e, pairsFor(source)))) throw new NoModels();
+    if (!(await ensureLoaded(m, e, pairsFor(source, he)))) throw new NoModels();
     return work(e);
   }, owner);
 }
@@ -57,7 +67,7 @@ const failure = (e: unknown) => e instanceof NoModels
     : { ok: false as const, error: 'engine' as const, detail: String((e as Error)?.message ?? e) };
 
 /** F11, F12: a selection, as plain text. */
-async function translate(m: ModelManager, text: string): Promise<TranslateResult> {
+async function translate(m: ModelManager, text: string, want?: HeModel): Promise<TranslateResult> {
   const clean = text.trim();
   if (clean.length > MAX_SELECTION) return { ok: false, error: 'too-long' };
   const source = detectScript(clean);
@@ -67,10 +77,11 @@ async function translate(m: ModelManager, text: string): Promise<TranslateResult
     const alone = source === 'he' ? wholeTerm(clean) : null;
     if (alone) return { ok: true, text: alone, source };
     const paras = toPieces(source === 'he' ? withHints(clean, false) : clean);
-    const out = await onEngine(m, source, PRIORITY.selection, undefined,
-      (e) => e.call({ type: 'translate', source, texts: paras.flat(), html: false }) as Promise<string[]>);
+    const he = heModel(m, want);
+    const out = await onEngine(m, source, he, PRIORITY.selection, undefined,
+      (e) => e.call({ type: 'translate', source, heen: HE_PAIR[he], texts: paras.flat(), html: false }) as Promise<string[]>);
     let at = 0;
-    return { ok: true, text: paras.map((p) => p.map(() => out[at++]).join('\n')).join('\n\n'), source };
+    return { ok: true, text: paras.map((p) => p.map(() => out[at++]).join('\n')).join('\n\n'), source, ...(source === 'he' ? { model: he } : {}) };
   } catch (e) {
     const f = failure(e);
     return f.error === 'cancelled' ? { ok: false, error: 'engine' } : f;
@@ -83,8 +94,9 @@ async function batch(m: ModelManager, q: Extract<Request, { type: 'page:batch' }
     // the glossary first (Hebrew only): a term alone needs no engine, a term in a sentence gets a hint
     const whole = q.texts.map((t) => (q.source === 'he' ? wholeTerm(t) : null));
     const rest = q.texts.filter((_, i) => whole[i] === null).map((t) => (q.source === 'he' ? withHints(t, q.html) : t));
-    const out = rest.length ? await onEngine(m, q.source, q.visible ? PRIORITY.visible : PRIORITY.rest, owner,
-      (e) => e.call({ type: 'translate', source: q.source, texts: rest, html: q.html }) as Promise<string[]>) : [];
+    const he = heModel(m, q.heModel);
+    const out = rest.length ? await onEngine(m, q.source, he, q.visible ? PRIORITY.visible : PRIORITY.rest, owner,
+      (e) => e.call({ type: 'translate', source: q.source, heen: HE_PAIR[he], texts: rest, html: q.html }) as Promise<string[]>) : [];
     let at = 0;
     return { ok: true, texts: whole.map((w) => w ?? out[at++]) };
   } catch (e) {
@@ -97,7 +109,7 @@ chrome.runtime.onMessage.addListener((msg: { target?: string; tabId?: number } &
   (async () => {
     const m = await ready;
     switch (msg.type) {
-      case 'translate': return translate(m, msg.text);
+      case 'translate': return translate(m, msg.text, msg.heModel);
       case 'page:batch': return batch(m, msg, `${msg.tabId}:${msg.session}`);
       case 'page:cancel': return pool.cancel(`${msg.tabId}:${msg.session}`);
       case 'models:get': return m.state();

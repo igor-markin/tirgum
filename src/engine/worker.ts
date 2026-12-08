@@ -9,14 +9,15 @@ declare function importScripts(...urls: string[]): void;
 declare function loadBergamot(module: Record<string, unknown>): any;
 
 export type WorkerRequest =
-  | { id: number; type: 'load'; pair: string; version: string; model: ArrayBuffer; lex: ArrayBuffer; vocab: ArrayBuffer }
+  | { id: number; type: 'load'; pair: string; version: string; files: Record<string, ArrayBuffer>; config?: Record<string, string> }
   | { id: number; type: 'unload'; pair: string }
-  | { id: number; type: 'translate'; source: 'he' | 'en'; texts: string[]; html: boolean };
+  /** heen: which Hebrew → English model ("heen" Mozilla's tiny, "heen-big" OPUS-MT big) */
+  | { id: number; type: 'translate'; source: 'he' | 'en'; heen?: string; texts: string[]; html: boolean };
 export type WorkerResponse = { id: number; ok: true; result?: unknown } | { id: number; ok: false; error: string };
 
 importScripts('/engine/bergamot-translator.js');
 
-const ALIGN: Record<string, number> = { model: 256, lex: 64, vocab: 64 };
+const ALIGN: Record<string, number> = { model: 256, lex: 64, vocab: 64, srcvocab: 64, trgvocab: 64 };
 // The settings Firefox uses for these models (int8 with alphas, greedy search).
 const CONFIG: Record<string, string> = {
   'beam-size': '1', normalize: '1.0', 'word-penalty': '0', 'max-length-break': '128',
@@ -48,22 +49,28 @@ async function engine(): Promise<any> {
   return bergamot;
 }
 
-async function load(pair: string, version: string, files: Record<string, ArrayBuffer>) {
+/**
+ * A model from its files: the shortlist (lex) may be missing, the vocab is one shared file or a
+ * source and a target one (OPUS-MT). `config` overrides Firefox's settings for this model.
+ */
+async function load(pair: string, version: string, files: Record<string, ArrayBuffer>, config?: Record<string, string>) {
   const bg = await engine();
   const mem: Record<string, any> = {};
-  for (const t of ['model', 'lex', 'vocab']) {
-    mem[t] = new bg.AlignedMemory(files[t].byteLength, ALIGN[t]);
-    mem[t].getByteArrayView().set(new Uint8Array(files[t]));
+  for (const [t, buf] of Object.entries(files)) {
+    mem[t] = new bg.AlignedMemory(buf.byteLength, ALIGN[t] ?? 64);
+    mem[t].getByteArrayView().set(new Uint8Array(buf));
   }
   const vocabs = new bg.AlignedMemoryList();
-  vocabs.push_back(mem.vocab);
+  if (mem.vocab) vocabs.push_back(mem.vocab);
+  else { vocabs.push_back(mem.srcvocab); vocabs.push_back(mem.trgvocab); }
   models.get(pair)?.model.delete?.();
-  models.set(pair, { version, model: new bg.TranslationModel(pair.slice(0, 2), pair.slice(2), yaml(CONFIG), mem.model, mem.lex, vocabs, null) });
+  const [from, to] = [pair.slice(0, 2), pair.slice(2, 4)];
+  models.set(pair, { version, model: new bg.TranslationModel(from, to, yaml({ ...CONFIG, ...(config ?? {}) }), mem.model, mem.lex ?? null, vocabs, null) });
 }
 
-function translate(source: 'he' | 'en', texts: string[], html: boolean): string[] {
+function translate(source: 'he' | 'en', texts: string[], html: boolean, heenPair = 'heen'): string[] {
   const enru = models.get('enru');
-  const heen = models.get('heen');
+  const heen = models.get(heenPair);
   if (!enru || (source === 'he' && !heen)) throw new Error('no-models');
   const input = new bergamot.VectorString();
   const options = new bergamot.VectorResponseOptions();
@@ -85,7 +92,7 @@ self.onmessage = async (e: MessageEvent<WorkerRequest>) => {
   const reply = (r: { ok: true; result?: unknown } | { ok: false; error: string }) => (self as unknown as Worker).postMessage({ id: q.id, ...r });
   try {
     if (q.type === 'load') {
-      await load(q.pair, q.version, { model: q.model, lex: q.lex, vocab: q.vocab });
+      await load(q.pair, q.version, q.files, q.config);
       reply({ ok: true });
     } else if (q.type === 'unload') {
       models.get(q.pair)?.model.delete?.();
@@ -93,7 +100,7 @@ self.onmessage = async (e: MessageEvent<WorkerRequest>) => {
       reply({ ok: true });
     } else {
       await engine();
-      reply({ ok: true, result: translate(q.source, q.texts, q.html) });
+      reply({ ok: true, result: translate(q.source, q.texts, q.html, q.heen) });
     }
   } catch (err) {
     reply({ ok: false, error: String((err as Error)?.message ?? err) });

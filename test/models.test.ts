@@ -7,15 +7,19 @@ import { openStore, type FileStore } from '../src/lib/store';
 const bytes = (s: string) => new TextEncoder().encode(s);
 const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex');
 
-function makeRelease(pairs: { from: string; to: string; version: string; ship?: boolean; data?: Record<string, string> }[]) {
+type RelPair = { from: string; to: string; version: string; ship?: boolean; data?: Record<string, string>; variant?: string; types?: string[]; config?: Record<string, string> };
+function makeRelease(pairs: RelPair[]) {
   const files = new Map<string, Uint8Array>();
   const manifest = {
     schema: 1,
     pairs: pairs.map((p) => ({
       from: p.from, to: p.to, version: p.version, ship: p.ship ?? true, license: 'MPL-2.0',
-      files: (['lex', 'model', 'vocab'] as const).map((t) => {
-        const content = bytes(p.data?.[t] ?? `${p.from}${p.to}-${p.version}-${t}-`.repeat(50));
-        const asset = `${p.from}${p.to}-${p.version}-${t}.bin`;
+      ...(p.variant ? { variant: p.variant } : {}),
+      ...(p.config ? { config: p.config } : {}),
+      files: (p.types ?? ['lex', 'model', 'vocab']).map((t) => {
+        const tag = `${p.from}${p.to}${p.variant ? '-' + p.variant : ''}-${p.version}`;
+        const content = bytes(p.data?.[t] ?? `${tag}-${t}-`.repeat(50));
+        const asset = `${tag}-${t}.bin`;
         files.set(asset, content);
         return { type: t, name: `${t}.bin`, asset, size: content.length, sha256: sha(content), url: `https://example.test/${asset}` };
       }),
@@ -51,6 +55,15 @@ describe('manifest', () => {
     const bad = structuredClone(manifest); bad.pairs[0].files[0].sha256 = 'x';
     expect(() => parseManifest(bad)).toThrow();
   });
+  it('takes a model without lex and with a source and a target vocab (OPUS-MT big), and nothing incomplete', () => {
+    const ok = makeRelease([{ from: 'he', to: 'en', version: '1.0', variant: 'big', types: ['model', 'srcvocab', 'trgvocab'], config: { 'gemm-precision': 'int8shift' } }]);
+    expect(parseManifest(ok.manifest).pairs[0]).toMatchObject({ variant: 'big', config: { 'gemm-precision': 'int8shift' } });
+    for (const types of [['model', 'srcvocab'], ['lex', 'vocab'], ['model', 'vocab', 'srcvocab', 'trgvocab'], ['model', 'vocab', 'vocab'], ['model', 'vocab', 'readme']]) {
+      expect(() => parseManifest(makeRelease([{ from: 'he', to: 'en', version: '1.0', types }]).manifest)).toThrow();
+    }
+    const badConfig = makeRelease([{ from: 'he', to: 'en', version: '1.0', config: { 'beam-size': 4 as unknown as string } }]);
+    expect(() => parseManifest(badConfig.manifest)).toThrow();
+  });
   it('compares versions numerically', () => {
     expect(newer('2.1', '2.0')).toBe(true);
     expect(newer('10.0', '9.9')).toBe(true);
@@ -69,7 +82,7 @@ describe('ModelManager', () => {
     await m.init();
     const s = m.state();
     expect(s.manifest).toBe('ok');
-    expect(s.pairs.map((p) => [p.pair, p.available?.version, p.status])).toEqual([['heen', '1.0', 'none'], ['enru', '2.1', 'none']]);
+    expect(s.pairs.map((p) => [p.pair, p.available?.version, p.status])).toEqual([['heen', '1.0', 'none'], ['enru', '2.1', 'none'], ['heen-big', undefined, 'none']]);
   });
 
   it('downloads, checks and installs a pair (F18, F19)', async () => {
@@ -81,8 +94,28 @@ describe('ModelManager', () => {
     expect(m.state().pairs[0]).toMatchObject({ status: 'installed', installedVersion: '1.0' });
     expect(states.some((s) => s.pairs[0].status === 'downloading')).toBe(true);
     const f = await m.files('heen');
-    expect(new TextDecoder().decode(f!.model)).toContain('heen-1.0-model');
+    expect(new TextDecoder().decode(f!.files.model)).toContain('heen-1.0-model');
     expect((await store.listFiles()).sort()).toEqual(['heen-1.0-lex.bin', 'heen-1.0-model.bin', 'heen-1.0-vocab.bin']);
+  });
+
+  it('offers the big Hebrew model only as its own pair, and keeps its files and settings (08.12)', async () => {
+    const rel = makeRelease([
+      { from: 'he', to: 'en', version: '1.0' },
+      { from: 'he', to: 'en', version: '2022.3', variant: 'big', types: ['model', 'srcvocab', 'trgvocab'], config: { 'gemm-precision': 'int8shift' } },
+    ]);
+    const m = new ModelManager(store, 'https://example.test/manifest.json', undefined, fetcher(rel));
+    await m.init();
+    const byPair = Object.fromEntries(m.state().pairs.map((p) => [p.pair, p]));
+    expect(byPair.heen.available?.version).toBe('1.0');
+    expect(byPair['heen-big']).toMatchObject({ variant: 'big', available: { version: '2022.3' } });
+    await m.download('heen-big');
+    expect(m.isInstalled('heen-big')).toBe(true);
+    expect(m.isInstalled('heen')).toBe(false);
+    const f = await m.files('heen-big');
+    expect(Object.keys(f!.files).sort()).toEqual(['model', 'srcvocab', 'trgvocab']);
+    expect(f!.config).toEqual({ 'gemm-precision': 'int8shift' });
+    await m.remove('heen-big');
+    expect(await store.listFiles()).toEqual([]);
   });
 
   it('removes downloaded files and reports the file when a checksum does not match (F19)', async () => {

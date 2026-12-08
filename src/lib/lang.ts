@@ -26,9 +26,13 @@ export function detectScript(text: string): Source | 'ru' | 'other' {
   return 'other';
 }
 
+/** Which Hebrew → English model: Mozilla's tiny (default) or OPUS-MT big (Igor 08.12). */
+export type HeModel = 'tiny' | 'big';
+export const HE_PAIR: Record<HeModel, string> = { tiny: 'heen', big: 'heen-big' };
+
 /** Model pairs needed to translate from a source language to Russian. */
-export function pairsFor(source: Source): string[] {
-  return source === 'he' ? ['heen', 'enru'] : ['enru'];
+export function pairsFor(source: Source, he: HeModel = 'tiny'): string[] {
+  return source === 'he' ? [HE_PAIR[he], 'enru'] : ['enru'];
 }
 
 /**

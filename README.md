@@ -23,6 +23,17 @@ allow access to all sites. After `git pull && npm run build` press **Reload** on
 `npm run pack` builds `dist/tirgum-<version>.zip`. Listing texts, privacy policy, permission
 justifications and screenshots are in [`store/`](store/README.md).
 
+## Hebrew model switch (08.12)
+
+Hebrew → English can run on Mozilla's tiny model (default) or on OPUS-MT big (Helsinki-NLP,
+CC-BY 4.0), which keeps the meaning better and is slower. Settings → Языки → «Модель для иврита»
+downloads the big one and chooses it; the popup switches between the two on a Hebrew page and
+translates the page again, to compare. The big model is a pair of its own in the mirror's manifest
+(`"variant": "big"`): no shortlist, a source and a target vocab (`srcvocab`, `trgvocab`), its own
+engine settings in `config`. An engine keeps one Hebrew model at a time. Until the mirror offers it,
+the switch says the model is being prepared; the end-to-end tests use a stand-in built from the
+tiny files (`e2e/server.mjs`).
+
 ## Stage 3: whole-page translation
 
 | Path | What |

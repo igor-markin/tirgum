@@ -8,7 +8,10 @@
 import '../ui/page';
 import './popup.css';
 import { h, icon } from '../ui/dom';
-import type { PageCommand, PageStatus } from '../lib/messages';
+import { send, type PageCommand, type PageStatus } from '../lib/messages';
+import { getSettings, setSettings } from '../lib/config';
+import { HE_PAIR, type HeModel } from '../lib/lang';
+import type { ModelsState } from '../lib/models';
 
 const main = document.getElementById('main')!;
 const GEAR = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
@@ -26,6 +29,9 @@ let host = '';
 let status: PageStatus = { state: 'idle', source: null, mode: 'replace', done: 0, sent: 0, total: 0 };
 let noPage = false; // a page Chrome does not let extensions touch
 let timer = 0;
+/** Hebrew → English model now, and whether the big one is downloaded (the switch shows only then) */
+let heModel: HeModel = 'tiny';
+let bigReady = false;
 
 const gear = document.getElementById('settings')!;
 gear.innerHTML = GEAR;
@@ -124,7 +130,33 @@ function draw(): void {
     ));
   }
 
+  if (status.source === 'he' && bigReady) {
+    const seg = (m: HeModel, label: string) => h('button', {
+      type: 'button', role: 'radio', 'aria-checked': String(heModel === m),
+      onclick: () => void switchModel(m),
+    }, ...(heModel === m ? [icon('check')] : []), label);
+    nodes.push(h('div', { class: 'group' },
+      h('div', { class: 'label' }, 'Модель для иврита'),
+      h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Модель для иврита' },
+        seg('tiny', 'Быстрая'), seg('big', 'Точная')),
+      h('div', { class: 'hint' }, heModel === 'big'
+        ? 'OPUS-MT big: точнее понимает смысл, переводит медленнее.'
+        : 'Mozilla, как в Firefox: быстрее, иногда путает смысл.'),
+    ));
+  }
+
   main.replaceChildren(...nodes);
+}
+
+/** Igor 08.12: compare the two models on the same page, so a translated page is translated again. */
+async function switchModel(m: HeModel): Promise<void> {
+  if (m === heModel) return;
+  heModel = m;
+  await setSettings({ heModel: m });
+  if (status.state === 'done' || status.state === 'stopped' || status.state === 'translating') {
+    await cmd({ type: 'page:restore' });
+    await cmd({ type: 'page:start' });
+  } else draw();
 }
 
 async function init(): Promise<void> {
@@ -135,6 +167,9 @@ async function init(): Promise<void> {
   } catch { host = ''; }
   const cmds = await chrome.commands.getAll();
   document.getElementById('shortcut')!.textContent = cmds.find((c) => c.name === 'translate-page')?.shortcut || '';
+  const [settings, models] = await Promise.all([getSettings(), send<ModelsState>({ type: 'models:get' }).catch(() => null)]);
+  bigReady = !!models?.pairs.find((p) => p.pair === HE_PAIR.big)?.installedVersion;
+  heModel = settings.heModel === 'big' && bigReady ? 'big' : 'tiny';
   if (!tabId) { noPage = true; return draw(); }
   try {
     await chrome.scripting.executeScript({ target: { tabId }, files: ['page.js'] });
