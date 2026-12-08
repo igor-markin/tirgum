@@ -25,13 +25,13 @@ async function download(): Promise<void> {
     return drawStep1();
   }
   note = '';
-  models = await send<ModelsState>({ type: 'models:download', pairs: models!.pairs.filter((p) => !p.variant && !p.installedVersion).map((p) => p.pair) });
+  models = await send<ModelsState>({ type: 'models:download', pairs: models!.pairs.filter((p) => !p.installedVersion).map((p) => p.pair) });
   drawStep1();
 }
 
 function drawStep1(): void {
   if (!models) return;
-  const ps = models.pairs.filter((p) => !p.variant); // the big Hebrew model is optional, in Settings → Languages
+  const ps = models.pairs;
   const total = ps.reduce((s, p) => s + (p.available?.size ?? 0), 0);
   s1Text.textContent = `Иврит → русский: 2 набора, ${mb(total)}. Английский → русский входит в них.`;
   const live = ps.filter((p) => p.progress);

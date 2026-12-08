@@ -13,16 +13,19 @@ export const BUNDLED_MANIFEST: unknown = __BUNDLED_MANIFEST__;
 /** Test builds: models come from a local server, the shadow DOM is open. */
 export const TEST_BUILD: boolean = __TEST__;
 
-import type { HeModel } from './lang';
 
 /** Settings kept in chrome.storage.local. */
 export interface Settings {
   /** F13: the small button next to selected text */
   selectionButton: boolean;
-  /** Hebrew → English model: Mozilla's tiny or OPUS-MT big (Igor 08.12); big works only once downloaded */
-  heModel: HeModel;
+  /** Igor 08.12: translate pages in Hebrew as soon as they open; works only with access to all sites */
+  autoHebrew: boolean;
+  /** Igor 08.12: keep what was translated (Hebrew → English → Russian) per site, to fix sites later; off by default
+   *  (Igor 08.12: the public version keeps nothing unless the user turns it on) */
+  journal: boolean;
 }
-export const DEFAULT_SETTINGS: Settings = { selectionButton: false, heModel: 'tiny' }; // button on only after access to all sites (P5)
+// the button and auto translation are on only after access to all sites (P5)
+export const DEFAULT_SETTINGS: Settings = { selectionButton: false, autoHebrew: false, journal: false };
 
 export async function getSettings(): Promise<Settings> {
   const { settings } = await chrome.storage.local.get('settings');

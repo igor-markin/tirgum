@@ -16,8 +16,6 @@ describe('detectScript', () => {
   });
   it('maps sources to model pairs (Hebrew goes through English)', () => {
     expect(pairsFor('he')).toEqual(['heen', 'enru']);
-    expect(pairsFor('he', 'big')).toEqual(['heen-big', 'enru']);
-    expect(pairsFor('en', 'big')).toEqual(['enru']);
     expect(pairsFor('en')).toEqual(['enru']);
   });
 });

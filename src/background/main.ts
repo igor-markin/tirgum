@@ -11,6 +11,7 @@ import type { Request, TranslateResult } from '../lib/messages';
 const OFFSCREEN = 'offscreen/offscreen.html';
 const MENU_ID = 'translate-selection';
 const SELECTION_SCRIPT = 'selection';
+const AUTO_SCRIPT = 'auto';
 const ALL_SITES = { origins: ['<all_urls>'] }; // see lib/access.ts
 
 let creating: Promise<void> | null = null;
@@ -24,24 +25,38 @@ async function ensureOffscreen(): Promise<void> {
   await creating;
 }
 
-async function offscreen<T>(req: Request): Promise<T> {
+async function offscreen<T>(req: Request, url?: string): Promise<T> {
   await ensureOffscreen();
-  // the offscreen document cannot read chrome.storage: the Hebrew model choice goes with each request
-  if (req.type === 'translate' || req.type === 'page:batch') req = { ...req, heModel: (await getSettings()).heModel };
+  // the offscreen document cannot read chrome.storage: the Hebrew model choice and whether to keep
+  // a journal go with each request, and the tab's address for the journal
+  if (req.type === 'translate' || req.type === 'page:batch') {
+    const { journal } = await getSettings();
+    req = { ...req, journal, url };
+  }
   return chrome.runtime.sendMessage({ ...req, target: 'offscreen' }) as Promise<T>;
 }
 
-/** F11/F13/P5: the selection button runs only with access to all sites and while it is on. */
-async function syncSelectionScript(): Promise<void> {
-  const want = (await getSettings()).selectionButton && (await chrome.permissions.contains(ALL_SITES));
-  const have = (await chrome.scripting.getRegisteredContentScripts({ ids: [SELECTION_SCRIPT] })).length > 0;
-  if (want && !have) {
+/** Register a content script on all sites while it is wanted, take it away when not. */
+async function syncScript(id: string, on: boolean): Promise<void> {
+  const have = (await chrome.scripting.getRegisteredContentScripts({ ids: [id] })).length > 0;
+  if (on && !have) {
     await chrome.scripting.registerContentScripts([{
-      id: SELECTION_SCRIPT, js: ['selection.js'], matches: ['<all_urls>'], runAt: 'document_idle', allFrames: false, persistAcrossSessions: true,
+      id, js: [id + '.js'], matches: ['<all_urls>'], runAt: 'document_idle', allFrames: false, persistAcrossSessions: true,
     }]);
-  } else if (!want && have) {
-    await chrome.scripting.unregisterContentScripts({ ids: [SELECTION_SCRIPT] });
+  } else if (!on && have) {
+    await chrome.scripting.unregisterContentScripts({ ids: [id] });
   }
+}
+
+/**
+ * F11/F13/P5: the selection button, and (Igor 08.12) the auto translation of Hebrew pages, run only
+ * with access to all sites and while they are on.
+ */
+async function syncSelectionScript(): Promise<void> {
+  const settings = await getSettings();
+  const access = await chrome.permissions.contains(ALL_SITES);
+  await syncScript(SELECTION_SCRIPT, settings.selectionButton && access);
+  await syncScript(AUTO_SCRIPT, settings.autoHebrew && access);
 }
 
 chrome.runtime.onInstalled.addListener(async ({ reason }) => {
@@ -60,13 +75,13 @@ chrome.storage.onChanged.addListener((changes) => { if (changes.settings) void s
 
 // F1: the shortcut translates the open page or brings the original back. The toolbar button
 // opens the popup (popup/index.html), which does the same with a button.
-async function togglePage(tabId: number): Promise<void> {
+async function togglePage(tabId: number, command: 'page:toggle' | 'page:auto' = 'page:toggle'): Promise<void> {
   try {
     await chrome.scripting.executeScript({ target: { tabId }, files: ['page.js'] });
   } catch {
     return; // chrome:// pages, the Web Store: Chrome does not let extensions in
   }
-  await chrome.tabs.sendMessage(tabId, { type: 'page:toggle' }).catch(() => {});
+  await chrome.tabs.sendMessage(tabId, { type: command }).catch(() => {});
 }
 chrome.commands.onCommand.addListener((command, tab) => {
   if (command === 'translate-page' && tab?.id) void togglePage(tab.id);
@@ -83,7 +98,7 @@ async function onMenu(info: chrome.contextMenus.OnClickData, tab?: chrome.tabs.T
   }
   const send = (msg: unknown) => chrome.tabs.sendMessage(tab.id!, msg, { frameId: info.frameId ?? 0 }).catch(() => {});
   await send({ type: 'result:pending' });
-  const result = await offscreen<TranslateResult>({ type: 'translate', text: info.selectionText });
+  const result = await offscreen<TranslateResult>({ type: 'translate', text: info.selectionText }, tab.url);
   await send({ type: 'result:show', result });
 }
 chrome.contextMenus.onClicked.addListener((info, tab) => void onMenu(info, tab));
@@ -94,9 +109,16 @@ chrome.runtime.onMessage.addListener((msg: { target?: string; type: string; tab?
     void chrome.tabs.create({ url: chrome.runtime.getURL('options/index.html' + (msg.tab ? '#' + msg.tab : '')) });
     return false;
   }
+  // Igor 08.12: the auto script found Hebrew in the top frame of this tab
+  if (msg.type === 'auto:start') {
+    if (_sender.tab?.id !== undefined && !_sender.frameId) {
+      void getSettings().then((s) => { if (s.autoHebrew) void togglePage(_sender.tab!.id!, 'page:auto'); });
+    }
+    return false;
+  }
   // page batches are tied to their tab, so Stop in one tab does not touch another
   const req = { ...(msg as Request), tabId: _sender.tab?.id } as Request & { tabId?: number };
-  offscreen(req as Request).then(sendResponse, (e) => sendResponse({ ok: false, error: 'engine', detail: String(e) }));
+  offscreen(req as Request, _sender.tab?.url).then(sendResponse, (e) => sendResponse({ ok: false, error: 'engine', detail: String(e) }));
   return true;
 });
 

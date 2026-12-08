@@ -18,13 +18,32 @@ export class Engine {
   private pending = new Map<number, (r: WorkerResponse) => void>();
   /** pair → model version loaded in this engine */
   readonly loaded = new Map<string, string>();
+  /** a model in it was updated or removed: start afresh before the next job */
+  stale = false;
 
-  constructor(make: () => Worker) {
-    this.worker = make();
-    this.worker.onmessage = (e: MessageEvent<WorkerResponse>) => {
+  constructor(private make: () => Worker) {
+    this.worker = this.spawn();
+  }
+
+  private spawn(): Worker {
+    const w = this.make();
+    w.onmessage = (e: MessageEvent<WorkerResponse>) => {
       this.pending.get(e.data.id)?.(e.data);
       this.pending.delete(e.data.id);
     };
+    return w;
+  }
+
+  /**
+   * A fresh worker with no models, instead of unloading one: the engine's memory never shrinks, and
+   * translating with a model loaded after another was deleted hit «memory access out of bounds»
+   * (08.12, e2e: big deleted, then tiny). Call it only while no request is in flight.
+   */
+  restart(): void {
+    this.worker.terminate();
+    this.loaded.clear();
+    this.stale = false;
+    this.worker = this.spawn();
   }
 
   private stopped = false;

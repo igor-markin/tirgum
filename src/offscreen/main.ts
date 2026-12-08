@@ -6,13 +6,15 @@
 // worker sleeps. It answers only messages the background addresses to it.
 
 import { BUNDLED_MANIFEST, MODELS_MANIFEST_URL, TEST_BUILD } from '../lib/config';
-import { detectScript, HE_PAIR, pairsFor, toPieces, type HeModel, type Source } from '../lib/lang';
+import { detectScript, pairsFor, toPieces, type Source } from '../lib/lang';
 import { termsAmongNumbers, wholeTerm, withHints } from '../lib/glossary';
 import { nothingToTranslate, protect } from '../lib/keep';
 import type { BatchResult, Request, TranslateResult } from '../lib/messages';
 import { MAX_SELECTION } from '../lib/messages';
 import { ModelManager, parseManifest } from '../lib/models';
 import { openStore } from '../lib/store';
+import { pageOf, record, type NewEntry } from '../lib/journal';
+import type { Translated } from '../engine/worker';
 import { ENGINES, Engine, Pool, PRIORITY } from './pool';
 
 const makeWorker = () => new Worker(new URL('../engine/worker.ts', import.meta.url), { type: 'classic' });
@@ -29,6 +31,9 @@ const ready = (async () => {
 
 /** Load the pairs into one engine, unless it already has the installed version. */
 async function ensureLoaded(m: ModelManager, e: Engine, pairs: string[]): Promise<boolean> {
+  // a model in it was updated or removed: start afresh (a model loaded after another was deleted
+  // hit «memory access out of bounds», 08.12)
+  if (e.stale) e.restart();
   for (const pair of pairs) {
     const state = m.state().pairs.find((p) => p.pair === pair);
     if (!state?.installedVersion) return false;
@@ -39,24 +44,15 @@ async function ensureLoaded(m: ModelManager, e: Engine, pairs: string[]): Promis
     await e.call({ type: 'load', pair, version: f.version, files: f.files as Record<string, ArrayBuffer>, config: f.config }, bufs);
     e.loaded.set(pair, f.version);
   }
-  // one Hebrew model per engine: the other one is dropped (big takes about 240 MB in every engine)
-  for (const other of Object.values(HE_PAIR)) {
-    if (!pairs.includes(other) && pairs.some((p) => p.startsWith('heen')) && e.loaded.delete(other)) await e.call({ type: 'unload', pair: other });
-  }
   return true;
-}
-
-/** The Hebrew model to use: big only when chosen and downloaded, else Mozilla's tiny. */
-function heModel(m: ModelManager, want?: HeModel): HeModel {
-  return want === 'big' && m.isInstalled(HE_PAIR.big) ? 'big' : 'tiny';
 }
 
 class NoModels extends Error {}
 
-function onEngine<T>(m: ModelManager, source: Source, he: HeModel, priority: number, owner: string | undefined,
+function onEngine<T>(m: ModelManager, source: Source, priority: number, owner: string | undefined,
   work: (e: Engine) => Promise<T>): Promise<T> {
   return pool.run(priority, async (e) => {
-    if (!(await ensureLoaded(m, e, pairsFor(source, he)))) throw new NoModels();
+    if (!(await ensureLoaded(m, e, pairsFor(source)))) throw new NoModels();
     return work(e);
   }, owner);
 }
@@ -67,8 +63,16 @@ const failure = (e: unknown) => e instanceof NoModels
     ? { ok: false as const, error: 'cancelled' as const }
     : { ok: false as const, error: 'engine' as const, detail: String((e as Error)?.message ?? e) };
 
+/** Igor 08.12: keep what was translated, per site; a failure to write never stops a translation. */
+function journal(url: string | undefined, entries: Omit<NewEntry, 'site' | 'page'>[]): void {
+  const at = pageOf(url);
+  if (!at || !entries.length) return;
+  record(entries.map((e) => ({ ...e, ...at }))).catch((e) => console.warn('tirgum journal', e));
+}
+
 /** F11, F12: a selection, as plain text. */
-async function translate(m: ModelManager, text: string, want?: HeModel): Promise<TranslateResult> {
+async function translate(m: ModelManager, q: Extract<Request, { type: 'translate' }>): Promise<TranslateResult> {
+  const { text } = q;
   const clean = text.trim();
   if (clean.length > MAX_SELECTION) return { ok: false, error: 'too-long' };
   const source = detectScript(clean);
@@ -78,11 +82,18 @@ async function translate(m: ModelManager, text: string, want?: HeModel): Promise
     const alone = source === 'he' ? wholeTerm(clean) : null;
     if (alone) return { ok: true, text: alone, source };
     const paras = toPieces(source === 'he' ? withHints(clean, false) : clean);
-    const he = heModel(m, want);
-    const out = await onEngine(m, source, he, PRIORITY.selection, undefined,
-      (e) => e.call({ type: 'translate', source, heen: HE_PAIR[he], texts: paras.flat(), html: false }) as Promise<string[]>);
+    const steps = !!q.journal && source === 'he';
+    const r = await onEngine(m, source, PRIORITY.selection, undefined,
+      (e) => e.call({ type: 'translate', source, texts: paras.flat(), html: false, steps }) as Promise<Translated>);
+    const out = r.texts;
     let at = 0;
-    return { ok: true, text: paras.map((p) => p.map(() => out[at++]).join('\n')).join('\n\n'), source, ...(source === 'he' ? { model: he } : {}) };
+    if (q.journal) {
+      journal(q.url, paras.flat().map((src, i) => ({
+        source, kind: 'selection' as const, html: false, src, ru: out[i],
+        ...(source === 'he' ? { en: r.en?.[i] } : {}),
+      })));
+    }
+    return { ok: true, text: paras.map((p) => p.map(() => out[at++]).join('\n')).join('\n\n'), source };
   } catch (e) {
     const f = failure(e);
     return f.error === 'cancelled' ? { ok: false, error: 'engine' } : f;
@@ -97,11 +108,22 @@ async function batch(m: ModelManager, q: Extract<Request, { type: 'page:batch' }
     const whole = q.texts.map((t) => (q.source !== 'he' ? null : wholeTerm(t) ?? termsAmongNumbers(t, q.html) ?? (q.html && nothingToTranslate(t) ? t : null)));
     const kept = q.texts.filter((_, i) => whole[i] === null).map((t) => (q.html ? protect(t) : { html: t, restore: (o: string) => o }));
     const rest = kept.map((k) => (q.source === 'he' ? withHints(k.html, q.html) : k.html));
-    const he = heModel(m, q.heModel);
-    const out = rest.length ? await onEngine(m, q.source, he, q.visible ? PRIORITY.visible : PRIORITY.rest, owner,
-      (e) => e.call({ type: 'translate', source: q.source, heen: HE_PAIR[he], texts: rest, html: q.html }) as Promise<string[]>) : [];
+    const steps = !!q.journal && q.source === 'he';
+    const r: Translated = rest.length ? await onEngine(m, q.source, q.visible ? PRIORITY.visible : PRIORITY.rest, owner,
+      (e) => e.call({ type: 'translate', source: q.source, texts: rest, html: q.html, steps }) as Promise<Translated>) : { texts: [] };
+    const out = r.texts;
     let at = 0;
-    return { ok: true, texts: whole.map((w) => w ?? (at++, kept[at - 1].restore(out[at - 1]))) };
+    const texts = whole.map((w) => w ?? (at++, kept[at - 1].restore(out[at - 1])));
+    if (q.journal) {
+      // what went to the engine, before the glossary hints, and what the page got back
+      const sent = q.texts.filter((_, i) => whole[i] === null);
+      const got = texts.filter((_, i) => whole[i] === null);
+      journal(q.url, sent.map((src, i) => ({
+        source: q.source, kind: q.html ? 'page' as const : 'attr' as const, html: q.html, src, ru: got[i],
+        ...(q.source === 'he' ? { en: r.en ? kept[i].restore(r.en[i]) : undefined } : {}),
+      })));
+    }
+    return { ok: true, texts };
   } catch (e) {
     return failure(e);
   }
@@ -112,19 +134,20 @@ chrome.runtime.onMessage.addListener((msg: { target?: string; tabId?: number } &
   (async () => {
     const m = await ready;
     switch (msg.type) {
-      case 'translate': return translate(m, msg.text, msg.heModel);
+      case 'translate': return translate(m, msg);
       case 'page:batch': return batch(m, msg, `${msg.tabId}:${msg.session}`);
       case 'page:cancel': return pool.cancel(`${msg.tabId}:${msg.session}`);
       case 'models:get': return m.state();
       case 'models:download':
         for (const p of msg.pairs) void m.download(p).then(() => {
-          for (const e of pool.all()) e.loaded.delete(p); // reload a new version on next use
+          for (const e of pool.all()) if (e.loaded.has(p)) e.stale = true; // the new version on next use
         });
         return m.state();
       case 'models:cancel': m.cancel(msg.pair); return m.state();
       case 'models:remove':
         await m.remove(msg.pair);
-        for (const e of pool.all()) if (e.loaded.delete(msg.pair)) await e.call({ type: 'unload', pair: msg.pair });
+        // engines with it start afresh on their next job (restarting a busy one would lose its work)
+        for (const e of pool.all()) if (e.loaded.has(msg.pair)) e.stale = true;
         return m.state();
       case 'models:refresh': await m.refreshManifest(); return m.state();
       // test builds: speed and memory measurements

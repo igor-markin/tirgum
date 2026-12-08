@@ -29,7 +29,24 @@ const DB = 'tirgum';
 const FILES = 'files';
 const INSTALLED = 'installed';
 
-function req<T>(r: IDBRequest<T>): Promise<T> {
+/** Version 2 added the journal (lib/journal.ts). Every part that opens the database upgrades it the same way. */
+export const DB_VERSION = 2;
+export const JOURNAL = 'journal';
+
+export function openDb(factory: IDBFactory = indexedDB): IDBOpenDBRequest {
+  const open = factory.open(DB, DB_VERSION);
+  open.onupgradeneeded = (e) => {
+    const db = open.result;
+    if (e.oldVersion < 1) {
+      db.createObjectStore(FILES);
+      db.createObjectStore(INSTALLED, { keyPath: 'pair' });
+    }
+    if (e.oldVersion < 2) db.createObjectStore(JOURNAL, { keyPath: 'key' }).createIndex('site', 'site');
+  };
+  return open;
+}
+
+export function req<T>(r: IDBRequest<T>): Promise<T> {
   return new Promise((res, rej) => {
     r.onsuccess = () => res(r.result);
     r.onerror = () => rej(r.error);
@@ -38,15 +55,11 @@ function req<T>(r: IDBRequest<T>): Promise<T> {
 
 export function openStore(factory: IDBFactory = indexedDB): Promise<FileStore> {
   return new Promise((resolve, reject) => {
-    const open = factory.open(DB, 1);
-    open.onupgradeneeded = () => {
-      const db = open.result;
-      db.createObjectStore(FILES);
-      db.createObjectStore(INSTALLED, { keyPath: 'pair' });
-    };
+    const open = openDb(factory);
     open.onerror = () => reject(open.error);
     open.onsuccess = () => {
       const db = open.result;
+      db.onversionchange = () => db.close();
       const tx = (name: string, mode: IDBTransactionMode = 'readonly') => db.transaction(name, mode).objectStore(name);
       const done = async (r: IDBRequest) => { await req(r); };
       resolve({

@@ -91,7 +91,7 @@ describe('ModelManager', () => {
     await m.init();
     const s = m.state();
     expect(s.manifest).toBe('ok');
-    expect(s.pairs.map((p) => [p.pair, p.available?.version, p.status])).toEqual([['heen', '1.0', 'none'], ['enru', '2.1', 'none'], ['heen-big', undefined, 'none']]);
+    expect(s.pairs.map((p) => [p.pair, p.available?.version, p.status])).toEqual([['heen', '1.0', 'none'], ['enru', '2.1', 'none']]);
   });
 
   it('downloads, checks and installs a pair (F18, F19)', async () => {
@@ -107,23 +107,13 @@ describe('ModelManager', () => {
     expect((await store.listFiles()).sort()).toEqual(['heen-1.0-lex.bin', 'heen-1.0-model.bin', 'heen-1.0-vocab.bin']);
   });
 
-  it('offers the big Hebrew model only as its own pair, and keeps its files and settings (08.12)', async () => {
-    const rel = makeRelease([
-      { from: 'he', to: 'en', version: '1.0' },
-      { from: 'he', to: 'en', version: '2022.3', variant: 'big', types: ['model', 'srcvocab', 'trgvocab'], config: { 'gemm-precision': 'int8shift' } },
-    ]);
-    const m = new ModelManager(store, 'https://example.test/manifest.json', undefined, fetcher(rel));
+  it('deletes a pair this version no longer offers: the big Hebrew model, removed 08.12', async () => {
+    await store.putFile('heen-big-2022.3-model.bin', new ArrayBuffer(8));
+    await store.putInstalled({ pair: 'heen-big', version: '2022.3', assets: { model: 'heen-big-2022.3-model.bin' }, installedAt: '2026-12-08T09:00:00Z' });
+    const m = new ModelManager(store, 'https://example.test/manifest.json', undefined, fetcher(makeRelease([{ from: 'he', to: 'en', version: '1.0' }])));
     await m.init();
-    const byPair = Object.fromEntries(m.state().pairs.map((p) => [p.pair, p]));
-    expect(byPair.heen.available?.version).toBe('1.0');
-    expect(byPair['heen-big']).toMatchObject({ variant: 'big', available: { version: '2022.3' } });
-    await m.download('heen-big');
-    expect(m.isInstalled('heen-big')).toBe(true);
-    expect(m.isInstalled('heen')).toBe(false);
-    const f = await m.files('heen-big');
-    expect(Object.keys(f!.files).sort()).toEqual(['model', 'srcvocab', 'trgvocab']);
-    expect(f!.config).toEqual({ 'gemm-precision': 'int8shift' });
-    await m.remove('heen-big');
+    expect(m.state().pairs.map((p) => p.pair)).toEqual(['heen', 'enru']);
+    expect(await store.listInstalled()).toEqual([]);
     expect(await store.listFiles()).toEqual([]);
   });
 

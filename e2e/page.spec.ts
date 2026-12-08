@@ -434,3 +434,123 @@ test('the menu fits again when a web font for Cyrillic comes later (07.12, taasu
   for (const l of ru.links) expect(l.left, l.text).toBeGreaterThanOrEqual(ru.searchRight - 0.5);
   await page.close();
 });
+
+/** The journal, read the way the settings page reads it: straight from the extension's IndexedDB. */
+async function journalRows(): Promise<any[]> {
+  const page = await ctx.newPage();
+  await page.goto(`chrome-extension://${extId}/options/index.html#journal`);
+  const rows = await page.evaluate(() => new Promise<any[]>((resolve, reject) => {
+    const o = indexedDB.open('tirgum');
+    o.onerror = () => reject(o.error);
+    o.onsuccess = () => {
+      const r = o.result.transaction('journal').objectStore('journal').getAll();
+      r.onsuccess = () => { o.result.close(); resolve(r.result); };
+    };
+  }));
+  await page.close();
+  return rows;
+}
+
+test('the journal keeps Hebrew → English → Russian per site, and the settings page shows it (Igor 08.12)', async () => {
+  // off by default (Igor 08.12: strangers' personal pages are not kept); on here as Igor turns it on
+  await sw.evaluate(async () => {
+    const { settings } = await chrome.storage.local.get('settings');
+    await chrome.storage.local.set({ settings: { ...(settings ?? {}), journal: true } });
+  });
+  const page = await openSite('he.html');
+  await cmd(page, 'page:start');
+  await translated(page).toBe('done');
+  const shown = await text(page, '#he');
+  await page.close();
+  // the same sentence is on news-he.html of an earlier test: take this page's entry
+  const here = (r: any) => r.src.includes('הממשלה אישרה') && r.page === `${BASE}/pages/he.html`;
+  await expect.poll(async () => (await journalRows()).some(here)).toBe(true);
+  const rows = await journalRows();
+  const he = rows.find(here)!;
+  expect(he).toMatchObject({ site: '127.0.0.1', source: 'he', kind: 'page', page: `${BASE}/pages/he.html` });
+  expect(he.en).toMatch(/[A-Za-z]{3,}/);
+  expect(he.ru).toMatch(CYRILLIC);
+  // the page showed what the journal says (the two-step translation is what the page got)
+  expect(shown.replace(/‎/g, '').trim()).toBe(he.ru.replace(/<[^>]*>/g, '').trim());
+  const en = rows.find((r) => r.src.includes('The weather'))!;
+  expect(en).toMatchObject({ source: 'en' });
+  expect(en.en).toBeUndefined();
+
+  const opts = await ctx.newPage();
+  await opts.goto(`chrome-extension://${extId}/options/index.html#journal`);
+  const card = opts.locator('[data-site="127.0.0.1"]');
+  await expect(card).toBeVisible();
+  const [download] = await Promise.all([opts.waitForEvent('download'), card.getByRole('button', { name: 'Скачать' }).click()]);
+  expect(download.suggestedFilename()).toMatch(/^tirgum-journal-127\.0\.0\.1-\d{4}-\d{2}-\d{2}\.json$/);
+  const file = JSON.parse(readFileSync((await download.path())!, 'utf8'));
+  const line = file.find((r: any) => r.he?.includes('הממשלה אישרה'));
+  expect(line.en).toMatch(/[A-Za-z]{3,}/);
+  expect(line.ru).toMatch(CYRILLIC);
+  await shot(opts, '20-journal');
+  await card.getByRole('button', { name: 'Очистить' }).click();
+  await expect(card).toHaveCount(0);
+  expect((await journalRows()).filter((r) => r.site === '127.0.0.1')).toEqual([]);
+  await opts.close();
+});
+
+test('with the journal off nothing is kept (Igor 08.12)', async () => {
+  await sw.evaluate(async () => {
+    const { settings } = await chrome.storage.local.get('settings');
+    await chrome.storage.local.set({ settings: { ...(settings ?? {}), journal: false } });
+  });
+  const page = await openSite('he.html');
+  await cmd(page, 'page:start');
+  await translated(page).toBe('done');
+  expect(await text(page, '#he')).toMatch(CYRILLIC);
+  await page.close();
+  expect(await journalRows()).toEqual([]);
+  await sw.evaluate(async () => {
+    const { settings } = await chrome.storage.local.get('settings');
+    await chrome.storage.local.set({ settings: { ...(settings ?? {}), journal: true } });
+  });
+});
+
+test('«Переводить иврит автоматически»: a Hebrew page translates itself, English and Russian do not (Igor 08.12)', async () => {
+  const opts = await ctx.newPage();
+  await opts.goto(`chrome-extension://${extId}/options/index.html#auto`);
+  const box = opts.getByLabel('Переводить иврит автоматически');
+  await expect(box).not.toBeChecked();
+  await box.check(); // a test build has access to all sites already: Chrome asks nothing
+  await expect(opts.locator('#auto-state')).toHaveText('— включено');
+  await shot(opts, '21-auto');
+  await expect.poll(() => sw.evaluate(async () => (await chrome.scripting.getRegisteredContentScripts({ ids: ['auto'] })).length)).toBe(1);
+
+  const page = await ctx.newPage();
+  await page.goto(`${BASE}/pages/site.html`);
+  await expect.poll(() => page.locator('#title').innerText(), { timeout: 60_000 }).toMatch(CYRILLIC);
+  await translated(page).toBe('done');
+
+  for (const file of ['en.html', 'ru.html']) {
+    const other = await ctx.newPage();
+    await other.goto(`${BASE}/pages/${file}`);
+    await other.waitForTimeout(5000); // the auto script looks three times in four seconds
+    expect(await other.evaluate(() => !!(globalThis as any).__tirgumPage)).toBe(false);
+    if (file === 'en.html') expect(await other.locator('h1').innerText()).not.toMatch(CYRILLIC);
+    await other.close();
+  }
+
+  await box.uncheck();
+  await expect.poll(() => sw.evaluate(async () => (await chrome.scripting.getRegisteredContentScripts({ ids: ['auto'] })).length)).toBe(0);
+  const again = await ctx.newPage();
+  await again.goto(`${BASE}/pages/site.html`);
+  await again.waitForTimeout(2000);
+  expect(await again.locator('#title').innerText()).toMatch(HEBREW);
+  await again.close();
+  await page.close();
+  await opts.close();
+});
+
+test('«О программе» names the developer and links to GitHub (Igor 08.12)', async () => {
+  const page = await ctx.newPage();
+  await page.goto(`chrome-extension://${extId}/options/index.html#about`);
+  await expect(page.getByText('Игорь Маркин (Igor Markin)')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'github.com/igor-markin', exact: true })).toHaveAttribute('href', 'https://github.com/igor-markin');
+  await expect(page.getByRole('link', { name: 'github.com/igor-markin/tirgum' })).toHaveAttribute('href', 'https://github.com/igor-markin/tirgum');
+  await shot(page, '22-about');
+  await page.close();
+});

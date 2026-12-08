@@ -2,12 +2,14 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-import type { HeModel } from './lang';
 import type { ModelsState } from './models';
 
 /** Requests any part of the extension sends to the background service worker. */
+/** Added by the background to what goes to the offscreen document: the settings it cannot read and the tab's address. */
+export interface Context { journal?: boolean; url?: string }
+
 export type Request =
-  | { type: 'translate'; text: string; heModel?: HeModel }
+  | ({ type: 'translate'; text: string } & Context)
   | { type: 'models:get' }
   | { type: 'models:download'; pairs: string[] }
   | { type: 'models:cancel'; pair: string }
@@ -15,15 +17,17 @@ export type Request =
   | { type: 'models:refresh' }
   | { type: 'open-options'; tab?: string }
   /** a page's units (html) or attributes (text) from one translation session of a tab */
-  | { type: 'page:batch'; session: string; source: 'he' | 'en'; texts: string[]; html: boolean; visible: boolean; heModel?: HeModel }
+  | ({ type: 'page:batch'; session: string; source: 'he' | 'en'; texts: string[]; html: boolean; visible: boolean } & Context)
   /** Stop: drop that session's queued batches */
   | { type: 'page:cancel'; session: string }
   /** test builds: how many engines may run side by side */
   | { type: 'engines:set'; count: number; idleMs?: number }
-  | { type: 'engines:stats' };
+  | { type: 'engines:stats' }
+  /** the auto script (content/auto.ts): this tab looks Hebrew, translate it */
+  | { type: 'auto:start' };
 
 export type TranslateResult =
-  | { ok: true; text: string; source: 'he' | 'en'; model?: HeModel }
+  | { ok: true; text: string; source: 'he' | 'en' }
   | { ok: false; error: 'no-models' | 'unsupported' | 'too-long' | 'engine'; detail?: string };
 
 export type BatchResult =
@@ -46,6 +50,8 @@ export interface PageStatus {
 export type PageCommand =
   | { type: 'page:status' }
   | { type: 'page:start' }
+  /** auto translation: start only when the page is in Hebrew */
+  | { type: 'page:auto' }
   | { type: 'page:toggle' }
   | { type: 'page:restore' }
   | { type: 'page:stop' }

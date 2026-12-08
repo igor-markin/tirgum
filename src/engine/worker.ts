@@ -13,8 +13,10 @@ export type WorkerRequest =
   | { id: number; type: 'unload'; pair: string }
   /** the engine's WebAssembly memory in bytes (it only grows) and the models in it */
   | { id: number; type: 'stats' }
-  /** heen: which Hebrew → English model ("heen" Mozilla's tiny, "heen-big" OPUS-MT big) */
-  | { id: number; type: 'translate'; source: 'he' | 'en'; heen?: string; texts: string[]; html: boolean };
+  /** steps: Hebrew in two steps, to give back the English too (the journal); else one pivoted call */
+  | { id: number; type: 'translate'; source: 'he' | 'en'; heen?: string; texts: string[]; html: boolean; steps?: boolean };
+/** What a translation gives back: the Russian, and with steps the English of each Hebrew text. */
+export interface Translated { texts: string[]; en?: string[] }
 export type WorkerResponse = { id: number; ok: true; result?: unknown } | { id: number; ok: false; error: string };
 
 importScripts('/engine/bergamot-translator.js');
@@ -70,23 +72,30 @@ async function load(pair: string, version: string, files: Record<string, ArrayBu
   models.set(pair, { version, model: new bg.TranslationModel(from, to, yaml({ ...CONFIG, ...(config ?? {}) }), mem.model, mem.lex ?? null, vocabs, null) });
 }
 
-function translate(source: 'he' | 'en', texts: string[], html: boolean, heenPair = 'heen'): string[] {
-  const enru = models.get('enru');
-  const heen = models.get(heenPair);
-  if (!enru || (source === 'he' && !heen)) throw new Error('no-models');
+/** One call of the engine: one model, or two through the English pivot. */
+function run(texts: string[], html: boolean, model: any, second?: any): string[] {
   const input = new bergamot.VectorString();
   const options = new bergamot.VectorResponseOptions();
   for (const t of texts) {
     input.push_back(t);
     options.push_back({ qualityScores: false, alignment: false, html });
   }
-  const r = source === 'he'
-    ? service.translateViaPivoting(heen!.model, enru.model, input, options)
-    : service.translate(enru.model, input, options);
+  const r = second ? service.translateViaPivoting(model, second, input, options) : service.translate(model, input, options);
   const out: string[] = [];
   for (let i = 0; i < r.size(); i++) out.push(r.get(i).getTranslatedText());
   input.delete(); options.delete(); r.delete?.();
   return out;
+}
+
+function translate(source: 'he' | 'en', texts: string[], html: boolean, heenPair = 'heen', steps = false): Translated {
+  const enru = models.get('enru');
+  const heen = models.get(heenPair);
+  if (!enru || (source === 'he' && !heen)) throw new Error('no-models');
+  if (source === 'en') return { texts: run(texts, html, enru.model) };
+  if (!steps) return { texts: run(texts, html, heen!.model, enru.model) };
+  // the same two models one after the other: the English is kept for the journal
+  const en = run(texts, html, heen!.model);
+  return { texts: run(en, html, enru.model), en };
 }
 
 self.onmessage = async (e: MessageEvent<WorkerRequest>) => {
@@ -104,7 +113,7 @@ self.onmessage = async (e: MessageEvent<WorkerRequest>) => {
       reply({ ok: true });
     } else {
       await engine();
-      reply({ ok: true, result: translate(q.source, q.texts, q.html, q.heen) });
+      reply({ ok: true, result: translate(q.source, q.texts, q.html, q.heen, q.steps) });
     }
   } catch (err) {
     reply({ ok: false, error: String((err as Error)?.message ?? err) });

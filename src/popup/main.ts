@@ -10,7 +10,7 @@ import './popup.css';
 import { h, icon } from '../ui/dom';
 import { send, type PageCommand, type PageStatus } from '../lib/messages';
 import { getSettings, setSettings } from '../lib/config';
-import { HE_PAIR, type HeModel } from '../lib/lang';
+import { hasAllSites, requestAllSites } from '../lib/access';
 import type { ModelsState } from '../lib/models';
 
 const main = document.getElementById('main')!;
@@ -29,9 +29,8 @@ let host = '';
 let status: PageStatus = { state: 'idle', source: null, mode: 'replace', done: 0, sent: 0, total: 0 };
 let noPage = false; // a page Chrome does not let extensions touch
 let timer = 0;
-/** Hebrew → English model now, and whether the big one is downloaded (the switch shows only then) */
-let heModel: HeModel = 'tiny';
-let bigReady = false;
+/** Igor 08.12: Hebrew pages translate themselves (needs access to all sites) */
+let autoHebrew = false;
 
 const gear = document.getElementById('settings')!;
 gear.innerHTML = GEAR;
@@ -68,7 +67,7 @@ function draw(): void {
   ));
 
   if (noPage) {
-    nodes.push(h('div', { class: 'hint' }, 'На этой странице Chrome не разрешает расширениям работать. Откройте обычный сайт.'));
+    nodes.push(h('div', { class: 'hint' }, 'На этой странице Chrome не разрешает расширениям работать. Откройте обычный сайт.'), autoBox());
     main.replaceChildren(...nodes);
     return;
   }
@@ -130,33 +129,31 @@ function draw(): void {
     ));
   }
 
-  if (status.source === 'he' && bigReady) {
-    const seg = (m: HeModel, label: string) => h('button', {
-      type: 'button', role: 'radio', 'aria-checked': String(heModel === m),
-      onclick: () => void switchModel(m),
-    }, ...(heModel === m ? [icon('check')] : []), label);
-    nodes.push(h('div', { class: 'group' },
-      h('div', { class: 'label' }, 'Модель для иврита'),
-      h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Модель для иврита' },
-        seg('tiny', 'Быстрая'), seg('big', 'Точная')),
-      h('div', { class: 'hint' }, heModel === 'big'
-        ? 'OPUS-MT big: точнее понимает смысл, переводит медленнее.'
-        : 'Mozilla, как в Firefox: быстрее, иногда путает смысл.'),
-    ));
-  }
-
+  nodes.push(autoBox());
   main.replaceChildren(...nodes);
 }
 
-/** Igor 08.12: compare the two models on the same page, so a translated page is translated again. */
-async function switchModel(m: HeModel): Promise<void> {
-  if (m === heModel) return;
-  heModel = m;
-  await setSettings({ heModel: m });
-  if (status.state === 'done' || status.state === 'stopped' || status.state === 'translating') {
-    await cmd({ type: 'page:restore' });
-    await cmd({ type: 'page:start' });
-  } else draw();
+/** Igor 08.12: the auto translation switch, also in Settings → Автоперевод. */
+function autoBox(): HTMLElement {
+  const input = h('input', { type: 'checkbox', id: 'auto-he', checked: autoHebrew });
+  input.addEventListener('change', () => {
+    if (input.checked) {
+      // Chrome's prompt may close this window: the setting is saved first, and taken back on «no»
+      const asked = requestAllSites();
+      autoHebrew = true;
+      void setSettings({ autoHebrew: true });
+      void asked.then(async (ok) => {
+        if (!ok) { autoHebrew = false; await setSettings({ autoHebrew: false }); return draw(); }
+        if (status.source === 'he' && status.state === 'idle') await cmd({ type: 'page:start' });
+        else draw();
+      });
+    } else {
+      autoHebrew = false;
+      void setSettings({ autoHebrew: false });
+      draw();
+    }
+  });
+  return h('label', { class: 'auto', for: 'auto-he' }, input, h('span', {}, 'Переводить иврит автоматически'));
 }
 
 async function init(): Promise<void> {
@@ -167,9 +164,8 @@ async function init(): Promise<void> {
   } catch { host = ''; }
   const cmds = await chrome.commands.getAll();
   document.getElementById('shortcut')!.textContent = cmds.find((c) => c.name === 'translate-page')?.shortcut || '';
-  const [settings, models] = await Promise.all([getSettings(), send<ModelsState>({ type: 'models:get' }).catch(() => null)]);
-  bigReady = !!models?.pairs.find((p) => p.pair === HE_PAIR.big)?.installedVersion;
-  heModel = settings.heModel === 'big' && bigReady ? 'big' : 'tiny';
+  const settings = await getSettings();
+  autoHebrew = settings.autoHebrew && (await hasAllSites());
   if (!tabId) { noPage = true; return draw(); }
   try {
     await chrome.scripting.executeScript({ target: { tabId }, files: ['page.js'] });

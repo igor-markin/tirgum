@@ -60,8 +60,6 @@ export interface ModelsState {
 const KNOWN: Record<string, { from: string; to: string; variant?: string }> = {
   heen: { from: 'he', to: 'en' },
   enru: { from: 'en', to: 'ru' },
-  // Igor 08.12: Hebrew → English with OPUS-MT big as a switch beside Mozilla's tiny one; downloaded on its own
-  'heen-big': { from: 'he', to: 'en', variant: 'big' },
 };
 
 /** The files of one installed pair, for the engine. */
@@ -147,7 +145,15 @@ export class ModelManager {
   ) {}
 
   async init(): Promise<void> {
-    for (const rec of await this.store.listInstalled()) this.installed.set(rec.pair, rec.version);
+    for (const rec of await this.store.listInstalled()) {
+      // a pair this version no longer offers (OPUS-MT big, removed 08.12: heavy and slow) is deleted
+      if (!(rec.pair in KNOWN)) {
+        for (const a of Object.values(rec.assets)) await this.store.deleteFile(a);
+        await this.store.deleteInstalled(rec.pair);
+        continue;
+      }
+      this.installed.set(rec.pair, rec.version);
+    }
     if (this.bundled) {
       this.manifest = this.bundled;
       this.manifestState = 'ok';
