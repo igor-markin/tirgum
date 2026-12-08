@@ -11,6 +11,8 @@ declare function loadBergamot(module: Record<string, unknown>): any;
 export type WorkerRequest =
   | { id: number; type: 'load'; pair: string; version: string; files: Record<string, ArrayBuffer>; config?: Record<string, string> }
   | { id: number; type: 'unload'; pair: string }
+  /** the engine's WebAssembly memory in bytes (it only grows) and the models in it */
+  | { id: number; type: 'stats' }
   /** heen: which Hebrew → English model ("heen" Mozilla's tiny, "heen-big" OPUS-MT big) */
   | { id: number; type: 'translate'; source: 'he' | 'en'; heen?: string; texts: string[]; html: boolean };
 export type WorkerResponse = { id: number; ok: true; result?: unknown } | { id: number; ok: false; error: string };
@@ -94,6 +96,8 @@ self.onmessage = async (e: MessageEvent<WorkerRequest>) => {
     if (q.type === 'load') {
       await load(q.pair, q.version, q.files, q.config);
       reply({ ok: true });
+    } else if (q.type === 'stats') {
+      reply({ ok: true, result: { heap: bergamot ? bergamot.HEAP8.buffer.byteLength : 0, models: [...models.keys()] } });
     } else if (q.type === 'unload') {
       models.get(q.pair)?.model.delete?.();
       models.delete(q.pair);

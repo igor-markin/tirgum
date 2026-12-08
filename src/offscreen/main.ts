@@ -13,10 +13,10 @@ import type { BatchResult, Request, TranslateResult } from '../lib/messages';
 import { MAX_SELECTION } from '../lib/messages';
 import { ModelManager, parseManifest } from '../lib/models';
 import { openStore } from '../lib/store';
-import { Engine, Pool, PRIORITY, engineCount } from './pool';
+import { ENGINES, Engine, Pool, PRIORITY } from './pool';
 
 const makeWorker = () => new Worker(new URL('../engine/worker.ts', import.meta.url), { type: 'classic' });
-const pool = new Pool(makeWorker, engineCount());
+const pool = new Pool(makeWorker, ENGINES);
 
 const ready = (async () => {
   const store = await openStore();
@@ -127,7 +127,12 @@ chrome.runtime.onMessage.addListener((msg: { target?: string; tabId?: number } &
         for (const e of pool.all()) if (e.loaded.delete(msg.pair)) await e.call({ type: 'unload', pair: msg.pair });
         return m.state();
       case 'models:refresh': await m.refreshManifest(); return m.state();
-      case 'engines:set': pool.max = Math.max(1, msg.count); return pool.max; // test builds: speed measurements
+      // test builds: speed and memory measurements
+      case 'engines:set':
+        pool.max = Math.max(1, msg.count);
+        if (msg.idleMs !== undefined) pool.idleMs = msg.idleMs;
+        return pool.max;
+      case 'engines:stats': return Promise.all(pool.all().map((e) => e.call({ type: 'stats' })));
       default: return null;
     }
   })().then(sendResponse, (e) => sendResponse({ ok: false, error: 'engine', detail: String(e) }));

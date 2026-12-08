@@ -19,7 +19,8 @@ export type Request =
   /** Stop: drop that session's queued batches */
   | { type: 'page:cancel'; session: string }
   /** test builds: how many engines may run side by side */
-  | { type: 'engines:set'; count: number };
+  | { type: 'engines:set'; count: number; idleMs?: number }
+  | { type: 'engines:stats' };
 
 export type TranslateResult =
   | { ok: true; text: string; source: 'he' | 'en'; model?: HeModel }

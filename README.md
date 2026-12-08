@@ -38,7 +38,8 @@ release's manifest is read (`withBundled`); its attribution goes into NOTICE.txt
 
 Whole news page (`bench/pages/news-he.html`, 23 blocks), cloud Chromium on 4 cores, two runs each,
 08.12: tiny with 1/2/3 engines 4.1 / 2.8, 2.9 / 1.8, 1.9 / 0.8 s; big 24.8 / 20.7, 13.9 / 12.6,
-10.0 / 8.6 s. The big model is about 7–10 times slower and takes about 240 MB in every engine.
+10.0 / 8.6 s. The big model is about 7–10 times slower; its file is 240 MB, and an engine with it grows
+to about 1.1 GB of WebAssembly memory (see Memory below).
 
 ## Stage 3: whole-page translation
 
@@ -49,12 +50,23 @@ Whole news page (`bench/pages/news-he.html`, 23 blocks), cloud Chromium on 4 cor
 | `src/content/page/apply.ts` | Puts the translation back into the page's own elements, and brings the original back exactly (F5, F7). |
 | `src/content/page/tooltip.ts` | The original text on hover in the «Замена» (Replace) mode (F5). |
 | `src/popup/` | The extension window: the main button, how far it got, how the translation shows (F1, F6, F10). |
-| `src/offscreen/pool.ts` | Several engines side by side; a selection goes before a page, and Stop drops only that tab's queued work. |
+| `src/offscreen/pool.ts` | The engines: one by default, stopped after 3 minutes without work; a selection goes before a page, and Stop drops only that tab's queued work. |
 | `bench/page.mjs` | How long the first screen takes with 1, 2 or 3 engines, in the real extension. |
+| `bench/memory.mjs` | How much memory the extension's process takes with N engines, after a page and after the engines idle (Linux). |
 
 First screen of a Hebrew news page (23 blocks), cloud Chromium 158 on 4 cores, two runs each:
-one engine 3.1 / 2.2 s, two engines 1.6 / 1.1 s, three engines 1.6 / 0.8 s. The default is half the
-cores, at most three.
+one engine 3.1 / 2.2 s, two engines 1.6 / 1.1 s, three engines 1.6 / 0.8 s.
+
+Memory (08.12, `bench/memory.mjs`, the same page, cloud Chromium on 4 cores, private memory of the
+extension's process). Every engine has its own WebAssembly memory, which only grows: 1134 MB with
+the big Hebrew model, 348 MB with tiny. Brave showed 3.3 GB on the M5 with three engines, so since
+0.4.3 there is one engine (Igor 08.12), and an engine is stopped after 3 minutes without work.
+
+| Build | Engines | After the page | After the idle stop (5 s in the test) | Whole page |
+|---|---|---|---|---|
+| 0.4.2, big | 3 | 3762 MB | stays | 13.2 s |
+| 0.4.3, big | 1 | 1171 MB | 60 MB | 28.6 s |
+| 0.4.3, tiny | 1 | 411 MB | 99 MB | 3.6 s |
 
 ## Stage 2: selected text and languages
 
