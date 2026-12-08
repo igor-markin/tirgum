@@ -129,6 +129,16 @@ describe('putting the translation back', () => {
     expect(root.textContent).toBe('Текст тут');
   });
 
+  it('keeps a link the engine split over several words on its longest piece (ps.btl.gov.il, 08.12)', () => {
+    const root = body('<p>Check your status, <a href="/x">view and declare your status.</a></p>');
+    const link = root.querySelector('a')!;
+    translatePage(root, () => '<a data-t="0">Вы можете</a> проверить <a data-t="0">свой</a> статус, <a data-t="0">для просмотра и заявления о статусе.</a>');
+    expect(root.textContent).toBe('Вы можете проверить свой статус, для просмотра и заявления о статусе.');
+    expect(root.querySelectorAll('a')).toHaveLength(1);
+    expect(root.querySelector('a')).toBe(link);
+    expect(link.textContent).toBe('для просмотра и заявления о статусе.');
+  });
+
   it('copies elements for the bilingual block instead of moving them', () => {
     const root = body('<p>Read <a href="/x">this</a></p>');
     const link = root.querySelector('a')!;

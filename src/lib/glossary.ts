@@ -67,6 +67,38 @@ export const GLOSSARY: Term[] = [
   { he: ['בקשה להסבת דוח'], ru: 'Запрос на перевод штрафа на другого водителя' },
   { he: ['צפייה בפרטי דוח', 'צפייה בפרטי דוח (כולל תמונות)'], ru: 'Просмотр штрафа (с фотографиями)' },
   { he: ['דוח חניה', 'דוחות חניה'], ru: 'Штраф за парковку' },
+  // Bituah Leumi personal area, ps.btl.gov.il (Igor's screenshots, 08.12): «Вывод», «Коллекция»,
+  // «Жендание», «Подача иткновений» before
+  { he: ['יציאה'], ru: 'Выход' },
+  { he: ['אישורים'], ru: 'Справки' },
+  { he: ['ועדות רפואיות'], ru: 'Медкомиссии' },
+  { he: ['מסמכים נדרשים'], ru: 'Нужные документы' },
+  { he: ['מסמכים שהתקבלו'], ru: 'Полученные документы' },
+  { he: ['העלאת מסמכים'], ru: 'Загрузить документы' },
+  { he: ['הגשת תביעות', 'הגשת תביעה'], ru: 'Подача заявлений на пособия' },
+  { he: ['גבייה', 'גביה'], ru: 'Взыскание взносов' },
+  { he: ['פניות קודמות לאינטרנט'], ru: 'Прежние обращения через интернет' },
+  { he: ['פעולות באתר'], ru: 'Действия на сайте' },
+  { he: ['שירות אישי'], ru: 'Личный кабинет' },
+  { he: ['אתר ראשי'], ru: 'Главный сайт' },
+  { he: ['נתוני ביטוח'], ru: 'Страховые данные' },
+  { he: ['פרטים אישיים'], ru: 'Личные данные' },
+  { he: ['צור קשר'], ru: 'Связаться' },
+  { he: ['לעדכון פרטי התקשרות', 'עדכון פרטי התקשרות'], ru: 'Обновить контактные данные' },
+  { he: ['תאריך לידה'], ru: 'Дата рождения' },
+  { he: ['גיל'], ru: 'Возраст', en: 'age' }, // «(גיל: 46.11)» was «(возрок: 46.11)»
+  { he: ['מצב אישי', 'מצב משפחתי'], ru: 'Семейное положение' },
+  { he: ['נשוי'], ru: 'Женат' },
+  { he: ['נשואה'], ru: 'Замужем' },
+  { he: ['רווק'], ru: 'Холост' },
+  { he: ['רווקה'], ru: 'Не замужем' },
+  { he: ['גרוש'], ru: 'Разведён' },
+  { he: ['גרושה'], ru: 'Разведена' },
+  { he: ['אלמן'], ru: 'Вдовец' },
+  { he: ['אלמנה'], ru: 'Вдова' },
+  { he: ['כתובת משרד הפנים'], ru: 'Адрес по МВД (прописка)' },
+  { he: ['כתובת למשלוח דואר'], ru: 'Почтовый адрес' },
+  { he: ['כתובת דואר אלקטרוני', 'דואר אלקטרוני'], ru: 'Электронная почта' },
 ];
 
 const HEB = 'א-ת';
@@ -75,6 +107,8 @@ const escRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\"]/g, '\\$&');
 
 /** Text a term alone is compared by: no outer spaces, no trailing colon or asterisk, one space. */
 const bare = (s: string) => s.replace(/\s+/g, ' ').trim().replace(/\s*[:*]+$/, '').trim();
+/** The colon or asterisk after a term, kept in the Russian: «Дата рождения:» stays a label. */
+const tail = (s: string) => (s.replace(/\s+$/, '').match(/[:*]+$/) ?? [''])[0];
 
 const WHOLE = new Map<string, string>();
 for (const t of GLOSSARY) for (const h of t.he) {
@@ -89,6 +123,8 @@ const HINT_RE = HINTS.length
   : null;
 const HINT_OF = new Map(HINTS.map((x) => [x.h, x.en]));
 
+const plainText = (s: string) => s.replace(/<[^>]*>/g, '');
+
 /** The Russian for a text that is one glossary term and nothing else, else null. */
 export function wholeTerm(text: string): string | null {
   const plain = bare(text.replace(/<[^>]*>/g, ''));
@@ -97,12 +133,27 @@ export function wholeTerm(text: string): string | null {
   if (!ru) return null;
   // keep the page's own tags around the term (a link, bold, an icon before it): the Russian goes
   // where the text was
-  if (!/<[^>]*>/.test(text)) return ru;
+  if (!/<[^>]*>/.test(text)) return ru + tail(plainText(text));
   const open = text.match(/^\s*((?:<[^/][^>]*>\s*|<\/[^>]+>\s*)*)/)![1];
   const close = text.match(/((?:\s*<[^>]+>)*)\s*$/)![1];
   const inner = text.slice(open.length, text.length - close.length);
   // one run of text inside the tags: a term split over two elements is left to the engine
-  return !/</.test(inner) && bare(inner) === plain ? open.trim() + (open.trim() && /<\/?span[^>]*>$/.test(open.trim()) ? ' ' : '') + ru + close.trim() : null;
+  return !/</.test(inner) && bare(inner) === plain ? open.trim() + (open.trim() && /<\/?span[^>]*>$/.test(open.trim()) ? ' ' : '') + ru + tail(inner) + close.trim() : null;
+}
+
+/** Every form of every term, longest first, as a whole word. */
+const ALL_RE = new RegExp(`(^|[^${HEB}])(${[...WHOLE.keys()].sort((a, b) => b.length - a.length).map(escRe).join('|')})(?![${HEB}])`, 'g');
+
+/**
+ * A text whose only words are glossary terms, among numbers and signs: «01/01/1980 (גיל: 46.11)».
+ * The terms are put in Russian and the rest stays, without the engine: on «(age: 46.11)» it said
+ * «(возрок: 46.11)» (ps.btl.gov.il, 08.12). Null when any other word is there.
+ */
+export function termsAmongNumbers(text: string, html: boolean): string | null {
+  const parts = html ? text.split(/(<[^>]*>)/) : [text];
+  const words = parts.filter((_, i) => i % 2 === 0).join(' ').replace(/&\w+;/g, ' ');
+  if (!/[\u0590-\u05FF]/.test(words) || /\p{L}/u.test(words.replace(ALL_RE, '$1'))) return null;
+  return parts.map((part, i) => (i % 2 ? part : part.replace(ALL_RE, (_m, before: string, term: string) => before + WHOLE.get(term)!))).join('');
 }
 
 /**

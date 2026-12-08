@@ -7,7 +7,8 @@
 
 import { BUNDLED_MANIFEST, MODELS_MANIFEST_URL, TEST_BUILD } from '../lib/config';
 import { detectScript, HE_PAIR, pairsFor, toPieces, type HeModel, type Source } from '../lib/lang';
-import { wholeTerm, withHints } from '../lib/glossary';
+import { termsAmongNumbers, wholeTerm, withHints } from '../lib/glossary';
+import { nothingToTranslate, protect } from '../lib/keep';
 import type { BatchResult, Request, TranslateResult } from '../lib/messages';
 import { MAX_SELECTION } from '../lib/messages';
 import { ModelManager, parseManifest } from '../lib/models';
@@ -92,13 +93,15 @@ async function translate(m: ModelManager, text: string, want?: HeModel): Promise
 async function batch(m: ModelManager, q: Extract<Request, { type: 'page:batch' }>, owner: string): Promise<BatchResult> {
   try {
     // the glossary first (Hebrew only): a term alone needs no engine, a term in a sentence gets a hint
-    const whole = q.texts.map((t) => (q.source === 'he' ? wholeTerm(t) : null));
-    const rest = q.texts.filter((_, i) => whole[i] === null).map((t) => (q.source === 'he' ? withHints(t, q.html) : t));
+    // and a text with no words (an e-mail address, a number) stays as it is
+    const whole = q.texts.map((t) => (q.source !== 'he' ? null : wholeTerm(t) ?? termsAmongNumbers(t, q.html) ?? (q.html && nothingToTranslate(t) ? t : null)));
+    const kept = q.texts.filter((_, i) => whole[i] === null).map((t) => (q.html ? protect(t) : { html: t, restore: (o: string) => o }));
+    const rest = kept.map((k) => (q.source === 'he' ? withHints(k.html, q.html) : k.html));
     const he = heModel(m, q.heModel);
     const out = rest.length ? await onEngine(m, q.source, he, q.visible ? PRIORITY.visible : PRIORITY.rest, owner,
       (e) => e.call({ type: 'translate', source: q.source, heen: HE_PAIR[he], texts: rest, html: q.html }) as Promise<string[]>) : [];
     let at = 0;
-    return { ok: true, texts: whole.map((w) => w ?? out[at++]) };
+    return { ok: true, texts: whole.map((w) => w ?? (at++, kept[at - 1].restore(out[at - 1]))) };
   } catch (e) {
     return failure(e);
   }

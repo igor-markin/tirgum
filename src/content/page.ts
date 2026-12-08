@@ -35,6 +35,9 @@ interface AttrItem { el: Element; attr: string; source: Source; value: string; s
 /** Batches: a few units each, so the first screen comes back fast and engines share the work. */
 const BATCH_UNITS = 8;
 const BATCH_CHARS = 1500;
+/** Left-to-right mark (invisible): ends a Russian run in a right-to-left line. */
+const LRM = '\u200E';
+
 /** Batches in flight: enough to keep three engines busy. */
 const IN_FLIGHT = 4;
 
@@ -443,6 +446,12 @@ class PageTranslator {
       const after = runEnd(nodes);
       remember(this.journal, parent);
       const out = buildNodes(html, it.refs, true, this.journal);
+      // Russian in a right-to-left line: a colon or full stop at its end sat on the left
+      // («:Дата рождения», «.Привет», ps.btl.gov.il 08.12). A left-to-right mark after it keeps it on the right.
+      if (/[^\p{L}\p{N}\s]\s*$/u.test(out.map((n) => n.textContent).join('')) && getComputedStyle(parent).direction === 'rtl') {
+        const last = out[out.length - 1];
+        if (last?.nodeType === Node.TEXT_NODE) last.nodeValue += LRM; else out.push(document.createTextNode(LRM));
+      }
       replaceRun(parent, nodes, out, after);
       // the unit's nodes are now the translation: a second translation would start from them
       it.unit = { parent, nodes: whole ? Array.from(parent.childNodes) : out, whole };

@@ -25,6 +25,7 @@ export function remember(journal: Journal, el: Element): void {
 export function buildNodes(html: string, refs: Element[], reuse: boolean, journal: Journal, doc: Document = document): Node[] {
   const tpl = doc.createElement('template');
   tpl.innerHTML = html;
+  oneLinkPiece(tpl.content, refs);
   const used = new Set<number>();
   const convert = (src: Node): Node[] => {
     if (src.nodeType === 3) return [doc.createTextNode(src.nodeValue ?? '')];
@@ -62,6 +63,25 @@ export function buildNodes(html: string, refs: Element[], reuse: boolean, journa
     }
   });
   return out;
+}
+
+/**
+ * A link the engine split over many words («Вы можете» … «свой» … «статус», ps.btl.gov.il, 08.12)
+ * stays a link on its longest piece only; the other pieces become plain text. One link a reader
+ * sees is better than several links over random words.
+ */
+function oneLinkPiece(root: DocumentFragment, refs: Element[]): void {
+  const pieces = new Map<string, Element[]>();
+  for (const el of Array.from(root.querySelectorAll('a[data-t]'))) {
+    const id = el.getAttribute('data-t')!;
+    if (refs[Number(id)]?.tagName.toUpperCase() !== 'A') continue;
+    pieces.set(id, [...(pieces.get(id) ?? []), el]);
+  }
+  for (const list of pieces.values()) {
+    if (list.length < 2) continue;
+    const longest = list.reduce((a, b) => ((b.textContent ?? '').trim().length > (a.textContent ?? '').trim().length ? b : a));
+    for (const el of list) if (el !== longest) el.replaceWith(...Array.from(el.childNodes));
+  }
 }
 
 /**

@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<meta charset="utf-8">
+<title>מידע אישי</title>
+<link rel="icon" href="data:,">
+<!-- the layout of ps.btl.gov.il/#/Personal/Summary (Igor's screenshots, 08.12), made-up data:
+     a label as a text node in a flex row, the value in <b> beside it -->
+<style>
+  .row { display: flex; gap: 6px; margin: 8px 0; }
+</style>
+<body style="font-size:18px;padding:32px;font-family:system-ui">
+<main>
+  <h2 id="hello"><span>שלום, ישראל ישראלי</span></h2>
+  <div class="row" id="birth">תאריך לידה: <b>01/01/1980 (גיל: 46.11)</b></div>
+  <div class="row" id="status">מצב אישי: <b>נשוי</b></div>
+  <div class="row" id="kupa">קופת חולים: <b>מכבי</b></div>
+  <div class="row" id="mail">כתובת דואר אלקטרוני: <b id="addr">1234567@GMAIL.COM</b></div>
+  <ul id="menu"><li>גבייה</li><li>הגשת תביעות</li><li>מסמכים נדרשים</li><li>אישורים</li><li>יציאה</li></ul>
+  <p id="msg">באפשרותך לבדוק את מצבך התעסוקתי הרשום אצלנו ולעדכן אותנו אם הוא שונה, <a href="#x">לצפיה והצהרה על מצבך התעסוקתי.</a></p>
+</main>
