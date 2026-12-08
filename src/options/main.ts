@@ -269,7 +269,7 @@ function renderAbout(): Node[] {
       h('dt', {}, 'Код расширения'), h('dd', {}, 'MPL-2.0, ', link('https://github.com/igor-markin/tirgum', 'исходники')),
       h('dt', {}, 'Движок перевода'), h('dd', {}, 'bergamot-translator v0.6.0 (MPL-2.0), ', link('https://github.com/mozilla/translations', 'исходники mozilla/translations')),
       h('dt', {}, 'Модели перевода'), h('dd', {}, 'открытые модели, обученные Mozilla (MPL-2.0), ', link('https://github.com/igor-markin/tirgum-models/releases', 'наше зеркало')),
-      h('dt', {}, 'Точная модель для иврита'), h('dd', {}, 'OPUS-MT, Language Technology Research Group, University of Helsinki (CC-BY 4.0), изменена для движка Firefox: ', link('https://huggingface.co/Helsinki-NLP/opus-mt-tc-big-he-en', 'оригинал')),
+      h('dt', {}, 'Точная модель для иврита'), h('dd', {}, 'OPUS-MT, Language Technology Research Group, University of Helsinki (CC-BY 4.0), изменена для движка Firefox; что изменено — в NOTICE ниже, файлы в ', link('https://github.com/igor-markin/tirgum-models/releases', 'нашем зеркале')),
       h('dt', {}, 'Шрифты'), h('dd', {}, 'IBM Plex Sans и IBM Plex Sans Hebrew (SIL OFL 1.1)'),
       h('dt', {}, 'Лицензии'), h('dd', {}, link(chrome.runtime.getURL('NOTICE.txt'), 'NOTICE: тексты всех лицензий'))),
   ];
