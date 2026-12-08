@@ -2,10 +2,11 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-// Several engines side by side (L3, stage 3): one engine is single-threaded, and the first screen
-// of a page did not fit in 2 s on one (06.12 on the M5). Each engine is a Web Worker with its own
-// copy of the models. Engines start only when work waits for them, so a selection or a short page
-// costs one engine's memory.
+// The engines (L3). Each engine is a Web Worker with its own copy of the models in its own
+// WebAssembly memory, and that memory only grows: an engine with the big Hebrew model held about
+// 1 GB (08.12, Brave showed 3.3 GB for three of them). So one engine by default (Igor 08.12), and
+// an engine with no work for IDLE_MS is stopped: its worker ends and the memory goes back. The next
+// job starts a fresh engine, which loads the models again (about a second).
 
 import type { WorkerRequest, WorkerResponse } from '../engine/worker';
 
@@ -26,14 +27,29 @@ export class Engine {
     };
   }
 
+  private stopped = false;
+
   call(req: Payload, transfer: Transferable[] = []): Promise<unknown> {
+    if (this.stopped) return Promise.reject(new Error('stopped'));
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
       this.pending.set(id, (r) => (r.ok ? resolve(r.result) : reject(new Error(r.error))));
       this.worker.postMessage({ ...req, id }, transfer);
     });
   }
+
+  /** End the worker: its memory goes back to the system. */
+  stop(): void {
+    this.stopped = true;
+    this.worker.terminate();
+    for (const done of this.pending.values()) done({ id: 0, ok: false, error: 'stopped' });
+    this.pending.clear();
+    this.loaded.clear();
+  }
 }
+
+/** An engine with no work this long is stopped. */
+export const IDLE_MS = 3 * 60_000;
 
 /** Lower runs first: a selection, then what is on screen, then the rest of the page. */
 export const PRIORITY = { selection: 0, visible: 1, rest: 2 } as const;
@@ -50,8 +66,9 @@ export class Pool {
   private engines: Engine[] = [];
   private idle: Engine[] = [];
   private queue: Job<unknown>[] = [];
+  private timers = new Map<Engine, ReturnType<typeof setTimeout>>();
 
-  constructor(private make: () => Worker, public max: number) {}
+  constructor(private make: () => Worker, public max: number, public idleMs = IDLE_MS) {}
 
   get size(): number { return this.engines.length; }
 
@@ -77,12 +94,29 @@ export class Pool {
     return n;
   }
 
-  /** Every engine, started or not yet: model removal must reach all of them. */
+  /** Every running engine: model removal must reach all of them. */
   all(): Engine[] { return this.engines; }
+
+  /** Stop an engine now (idle or busy: a busy one's job fails). */
+  private stop(e: Engine): void {
+    clearTimeout(this.timers.get(e));
+    this.timers.delete(e);
+    this.engines = this.engines.filter((x) => x !== e);
+    this.idle = this.idle.filter((x) => x !== e);
+    e.stop();
+  }
+
+  /** Stop the idle engines past the limit (after max was lowered), the rest when IDLE_MS passes. */
+  private rest(e: Engine): void {
+    if (this.engines.length > this.max) { this.stop(e); return; }
+    this.idle.push(e);
+    this.timers.set(e, setTimeout(() => this.stop(e), this.idleMs));
+  }
 
   private pump(): void {
     while (this.queue.length) {
       let e = this.idle.pop();
+      if (e) { clearTimeout(this.timers.get(e)); this.timers.delete(e); }
       if (!e && this.engines.length < this.max) {
         e = new Engine(this.make);
         this.engines.push(e);
@@ -91,14 +125,14 @@ export class Pool {
       const job = this.queue.shift()!;
       const engine = e;
       job.run(engine).then(job.resolve, job.reject).finally(() => {
-        this.idle.push(engine);
+        if (this.engines.includes(engine)) this.rest(engine);
         this.pump();
       });
     }
   }
 }
 
-/** How many engines: half the cores, at least one, at most three (memory: each holds the models). */
-export function engineCount(cores = navigator.hardwareConcurrency || 2): number {
-  return Math.max(1, Math.min(3, Math.floor(cores / 2)));
-}
+/**
+ * How many engines: one (Igor 08.12). Each engine holds its own copy of the models.
+ */
+export const ENGINES = 1;
