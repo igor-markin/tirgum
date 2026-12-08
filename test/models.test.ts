@@ -1,7 +1,7 @@
 import { IDBFactory } from 'fake-indexeddb';
 import { createHash } from 'node:crypto';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { ModelManager, newer, parseManifest, type ModelsState } from '../src/lib/models';
+import { ModelManager, newer, parseManifest, withBundled, type ModelsState } from '../src/lib/models';
 import { openStore, type FileStore } from '../src/lib/store';
 
 const bytes = (s: string) => new TextEncoder().encode(s);
@@ -63,6 +63,15 @@ describe('manifest', () => {
     }
     const badConfig = makeRelease([{ from: 'he', to: 'en', version: '1.0', config: { 'beam-size': 4 as unknown as string } }]);
     expect(() => parseManifest(badConfig.manifest)).toThrow();
+  });
+  it('keeps bundled pairs the network manifest has nothing for (the big model is in its own release)', () => {
+    const net = parseManifest(makeRelease([{ from: 'he', to: 'en', version: '1.1' }]).manifest);
+    const bundled = parseManifest(makeRelease([
+      { from: 'he', to: 'en', version: '1.0' },
+      { from: 'he', to: 'en', version: '1.0', variant: 'big', types: ['model', 'srcvocab', 'trgvocab'] },
+    ]).manifest);
+    expect(withBundled(net, bundled).pairs.map((p) => [p.version, p.variant ?? ''])).toEqual([['1.1', ''], ['1.0', 'big']]);
+    expect(withBundled(net).pairs).toHaveLength(1);
   });
   it('compares versions numerically', () => {
     expect(newer('2.1', '2.0')).toBe(true);

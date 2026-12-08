@@ -93,6 +93,18 @@ export function parseManifest(json: unknown, allowLocal = false): Manifest {
   return m;
 }
 
+const key = (p: ManifestPair) => `${p.from}${p.to}:${p.variant ?? ''}`;
+/**
+ * The manifest from the network, plus the bundled pairs it has nothing for: the big Hebrew model
+ * lives in its own release (models-v3-heen-big, 08.12), so the older release's manifest does not
+ * list it, and reading that one must not take it away.
+ */
+export function withBundled(net: Manifest, bundled?: Manifest): Manifest {
+  if (!bundled) return net;
+  const have = new Set(net.pairs.map(key));
+  return { ...net, pairs: [...net.pairs, ...bundled.pairs.filter((p) => !have.has(key(p)))] };
+}
+
 /** Compare versions like "2.1" and "10.0" numerically, part by part. */
 export function newer(a: string, b: string): boolean {
   const pa = a.split('.').map(Number), pb = b.split('.').map(Number);
@@ -158,7 +170,7 @@ export class ModelManager {
     try {
       const r = await this.fetchFn(this.manifestUrl, { cache: 'no-store' });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      this.manifest = parseManifest(await r.json(), this.allowLocal);
+      this.manifest = withBundled(parseManifest(await r.json(), this.allowLocal), this.bundled);
       this.manifestState = 'ok';
       this.fresh = true;
       this.manifestError = undefined;

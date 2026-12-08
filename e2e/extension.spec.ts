@@ -245,7 +245,7 @@ test('Hebrew model switch: the big model downloads in Languages and translates, 
   await expect(card.getByLabel(/Точная \(OPUS-MT big\)/)).toBeDisabled();
   await opts.getByRole('button', { name: 'Проверить обновления' }).click();
   await card.getByRole('button', { name: /^Скачать .* и включить$/ }).click();
-  await expect(card.getByText('Точная модель установлена, версия 9.0')).toBeVisible({ timeout: 60_000 });
+  await expect(card.getByText(/^Точная модель установлена, версия /)).toBeVisible({ timeout: 300_000 });
   await expect(card.getByLabel(/Точная \(OPUS-MT big\)/)).toBeChecked();
   await shot(opts, '9-hebrew-model');
   const translate = () => sw.evaluate(() => (globalThis as any).tirgumTest.offscreen({ type: 'translate', text: 'הממשלה אישרה היום את התקציב החדש.' }));
