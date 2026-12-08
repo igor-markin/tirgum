@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { GLOSSARY, wholeTerm, withHints } from '../src/lib/glossary';
+import { GLOSSARY, termsAmongNumbers, wholeTerm, withHints } from '../src/lib/glossary';
 
 describe('glossary of government terms', () => {
   it('a term alone gets the Russian from the list', () => {
     expect(wholeTerm('תעודת זהות')).toBe('Теудат зеут');
     expect(wholeTerm('  איתור לשכה ')).toBe('Найти отделение');
     expect(wholeTerm('האזור האישי')).toBe('Личный кабинет');
-    expect(wholeTerm('מספר תעודת זהות:')).toBe('Номер теудат зеут');
+    expect(wholeTerm('מספר תעודת זהות:')).toBe('Номер теудат зеут:');
+    expect(wholeTerm('תאריך לידה: ')).toBe('Дата рождения:');
+    expect(wholeTerm('נשוי')).toBe('Женат');
+    expect(wholeTerm('הגשת תביעות')).toBe('Подача заявлений на пособия');
     expect(wholeTerm('תעודת זהות של הילד')).toBeNull();
     expect(wholeTerm('')).toBeNull();
   });
@@ -47,5 +50,16 @@ describe('glossary: icons and parking fines (07.12)', () => {
     expect(wholeTerm('תשלום דוח')).toBe('Оплата штрафа');
     expect(wholeTerm('בקשה לביטול דוח')).toBe('Запрос на отмену штрафа');
     expect(wholeTerm('צפייה בפרטי דוח (כולל תמונות)')).toBe('Просмотр штрафа (с фотографиями)');
+  });
+});
+
+describe('terms among numbers (ps.btl.gov.il, 08.12)', () => {
+  it('puts the terms in Russian and keeps the numbers', () => {
+    expect(termsAmongNumbers('01/01/1980 (גיל: 46.11)', true)).toBe('01/01/1980 (Возраст: 46.11)');
+    expect(termsAmongNumbers('<b data-t="0">גיל:</b> 46', true)).toBe('<b data-t="0">Возраст:</b> 46');
+  });
+  it('leaves a sentence to the engine', () => {
+    expect(termsAmongNumbers('בגיל 46 הוא עבר', true)).toBeNull();
+    expect(termsAmongNumbers('46.11', true)).toBeNull();
   });
 });

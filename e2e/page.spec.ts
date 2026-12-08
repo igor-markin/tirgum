@@ -389,6 +389,30 @@ test('government terms from the glossary (07.12, taasuka.gov.il)', async () => {
   expect(a.texts).toEqual(['Теудат зеут', 'Мобильный телефон']);
 });
 
+test('Bituah Leumi personal page: terms, colons on the right, e-mail and one link (08.12, ps.btl.gov.il)', async () => {
+  const page = await openSite('btl-summary.html');
+  await cmd(page, 'page:start');
+  await translated(page).toBe('done');
+  await shot(page, 'btl-summary');
+  // the glossary: «Жендание», «Коллекция», «Подача иткновений», «Вывод» before
+  expect(await text(page, '#status')).toContain('Женат');
+  expect(await text(page, '#menu')).toMatch(/Взыскание[\s\S]*Подача заявлений на пособия[\s\S]*Нужные документы[\s\S]*Справки[\s\S]*Выход/);
+  expect(await text(page, '#addr')).toBe('1234567@GMAIL.COM');
+  expect(await text(page, '#birth')).toMatch(/возраст/i);
+  // the colon after «Дата рождения» is drawn right of the words, not at the line's left
+  const sides = await page.evaluate(() => {
+    const row = document.getElementById('birth')!;
+    const t = Array.from(row.childNodes).find((n) => n.nodeType === 3 && n.nodeValue!.includes(':'))!;
+    const at = (i: number) => { const r = document.createRange(); r.setStart(t, i); r.setEnd(t, i + 1); return r.getBoundingClientRect().left; };
+    const v = t.nodeValue!;
+    return { text: v, first: at(v.search(/\p{L}/u)), colon: at(v.indexOf(':')) };
+  });
+  expect(sides.text).toMatch(/^Дата рождения:/);
+  expect(sides.colon).toBeGreaterThan(sides.first);
+  expect(await page.locator('#msg a').count()).toBe(1);
+  await page.close();
+});
+
 test('the menu fits again when a web font for Cyrillic comes later (07.12, taasuka.gov.il, Rubik)', async () => {
   const page = await openSite('rtl-menu.html');
   await cmd(page, 'page:mode', { mode: 'replace' });
