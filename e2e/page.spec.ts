@@ -457,9 +457,10 @@ test('the journal keeps Hebrew → English → Russian per site, and the setting
   await translated(page).toBe('done');
   const shown = await text(page, '#he');
   await page.close();
-  await expect.poll(async () => (await journalRows()).some((r) => r.src.includes('הממשלה אישרה'))).toBe(true);
+  await expect.poll(async () => (await journalRows()).some((r) => r.src === 'הממשלה אישרה היום את התקציב החדש.')).toBe(true);
   const rows = await journalRows();
-  const he = rows.find((r) => r.src.includes('הממשלה אישרה'))!;
+  // the same sentence is on the news page of an earlier test: this one is the whole paragraph of he.html
+  const he = rows.find((r) => r.src === 'הממשלה אישרה היום את התקציב החדש.')!;
   expect(he).toMatchObject({ site: '127.0.0.1', source: 'he', kind: 'page', model: 'tiny', page: `${BASE}/pages/he.html` });
   expect(he.en).toMatch(/[A-Za-z]{3,}/);
   expect(he.ru).toMatch(CYRILLIC);
