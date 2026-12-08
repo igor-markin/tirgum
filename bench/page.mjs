@@ -5,10 +5,9 @@
 // How long a page takes in the real extension (the spec's "first screen in 2 s"), and how the
 // number of engines changes it.
 //
-//   node bench/page.mjs [--engines 1,2,3] [--runs 2] [--page bench/pages/news-he.html] [--model tiny|big]
+//   node bench/page.mjs [--engines 1,2,3] [--runs 2] [--page bench/pages/news-he.html]
 //
-// Needs the test build (node scripts/build.mjs --test) and the models in .models; --model big needs
-// the big Hebrew model's files in BIG_DIR (see e2e/server.mjs).
+// Needs the test build (node scripts/build.mjs --test) and the models in .models.
 
 import { chromium } from 'playwright';
 import { mkdtempSync, readFileSync } from 'node:fs';
@@ -25,7 +24,6 @@ const arg = (name, dflt) => {
 const engines = arg('engines', '1,2,3').split(',').map(Number);
 const runs = Number(arg('runs', '2'));
 const pageFile = resolve(root, arg('page', 'bench/pages/news-he.html'));
-const heModel = arg('model', 'tiny');
 
 const PAGE_PORT = 8766;
 function servePage() {
@@ -54,17 +52,6 @@ await first.waitForURL(/onboarding/);
 await first.getByRole('button', { name: /^Скачать / }).click();
 await first.getByText('Языки скачаны и проверены').waitFor({ timeout: 120_000 });
 await first.close();
-if (heModel === 'big') {
-  await sw.evaluate(() => (globalThis).tirgumTest.offscreen({ type: 'models:download', pairs: ['heen-big'] }));
-  for (;;) {
-    const st = await sw.evaluate(() => (globalThis).tirgumTest.offscreen({ type: 'models:get' }));
-    const big = st.pairs.find((p) => p.pair === 'heen-big');
-    if (big.installedVersion) break;
-    if (big.status === 'error') throw new Error('big: ' + JSON.stringify(big.error));
-    await new Promise((r) => setTimeout(r, 250));
-  }
-  await sw.evaluate(async () => chrome.storage.local.set({ settings: { ...((await chrome.storage.local.get('settings')).settings ?? {}), heModel: 'big' } }));
-}
 
 const call = (url, msg) => sw.evaluate(async ({ url, msg }) => {
   const [tab] = await chrome.tabs.query({ url });
@@ -102,9 +89,9 @@ for (const n of engines) {
   for (let i = 0; i < runs; i++) got.push(await once(n));
   const ms = got.map((g) => g.ms);
   out.push({ engines: n, blocks: got[0].blocks, chars: got[0].chars, ms });
-  console.log(`${heModel}, ${n} движок(а): вся страница ${ms.join(' / ')} мс, блоков ${got[0].blocks}`);
+  console.log(`${n} движок(а): вся страница ${ms.join(' / ')} мс, блоков ${got[0].blocks}`);
 }
-console.log(JSON.stringify({ page: pageFile, model: heModel, cores: await ctx.pages[0]?.evaluate?.(() => navigator.hardwareConcurrency) ?? null, out }, null, 2));
+console.log(JSON.stringify({ page: pageFile, cores: await ctx.pages[0]?.evaluate?.(() => navigator.hardwareConcurrency) ?? null, out }, null, 2));
 
 await ctx.close();
 models.close();

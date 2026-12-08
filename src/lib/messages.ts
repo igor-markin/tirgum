@@ -2,12 +2,11 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-import type { HeModel } from './lang';
 import type { ModelsState } from './models';
 
 /** Requests any part of the extension sends to the background service worker. */
 /** Added by the background to what goes to the offscreen document: the settings it cannot read and the tab's address. */
-export interface Context { heModel?: HeModel; journal?: boolean; url?: string }
+export interface Context { journal?: boolean; url?: string }
 
 export type Request =
   | ({ type: 'translate'; text: string } & Context)
@@ -28,7 +27,7 @@ export type Request =
   | { type: 'auto:start' };
 
 export type TranslateResult =
-  | { ok: true; text: string; source: 'he' | 'en'; model?: HeModel }
+  | { ok: true; text: string; source: 'he' | 'en' }
   | { ok: false; error: 'no-models' | 'unsupported' | 'too-long' | 'engine'; detail?: string };
 
 export type BatchResult =

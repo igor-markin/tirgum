@@ -467,7 +467,7 @@ test('the journal keeps Hebrew → English → Russian per site, and the setting
   await expect.poll(async () => (await journalRows()).some(here)).toBe(true);
   const rows = await journalRows();
   const he = rows.find(here)!;
-  expect(he).toMatchObject({ site: '127.0.0.1', source: 'he', kind: 'page', model: 'tiny', page: `${BASE}/pages/he.html` });
+  expect(he).toMatchObject({ site: '127.0.0.1', source: 'he', kind: 'page', page: `${BASE}/pages/he.html` });
   expect(he.en).toMatch(/[A-Za-z]{3,}/);
   expect(he.ru).toMatch(CYRILLIC);
   // the page showed what the journal says (the two-step translation is what the page got)

@@ -90,11 +90,8 @@ const fonts = ['ibm-plex-sans', 'ibm-plex-sans-hebrew']
   .map((f) => `\n${'='.repeat(72)}\nIBM Plex (@fontsource/${f}): fonts in assets/*.woff2\nLICENSE\n${'='.repeat(72)}\n` +
     readFileSync(resolve(root, `node_modules/@fontsource/${f}/LICENSE`), 'utf8'))
   .join('');
-// the big Hebrew model (OPUS-MT, CC-BY 4.0) is not Mozilla's: its attribution and changes, as CC-BY asks
-const bigModel = `\n${'='.repeat(72)}\nHebrew → English big model (downloaded on request, Settings → Языки)\n${'='.repeat(72)}\n` +
-  readFileSync(resolve(root, 'models/NOTICE-heen-big.txt'), 'utf8');
 writeFileSync(resolve(out, 'NOTICE.txt'),
-  `Tirgum ${ext.version}: own code under MPL-2.0 (LICENSE).\n\n` + readFileSync(resolve(root, 'NOTICE'), 'utf8') + fonts + bigModel);
+  `Tirgum ${ext.version}: own code under MPL-2.0 (LICENSE).\n\n` + readFileSync(resolve(root, 'NOTICE'), 'utf8') + fonts);
 cpSync(resolve(root, 'LICENSE'), resolve(out, 'LICENSE.txt'));
 mkdirSync(out, { recursive: true });
 console.log('built', out);

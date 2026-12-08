@@ -13,7 +13,6 @@ export type WorkerRequest =
   | { id: number; type: 'unload'; pair: string }
   /** the engine's WebAssembly memory in bytes (it only grows) and the models in it */
   | { id: number; type: 'stats' }
-  /** heen: which Hebrew → English model ("heen" Mozilla's tiny, "heen-big" OPUS-MT big) */
   /** steps: Hebrew in two steps, to give back the English too (the journal); else one pivoted call */
   | { id: number; type: 'translate'; source: 'he' | 'en'; heen?: string; texts: string[]; html: boolean; steps?: boolean };
 /** What a translation gives back: the Russian, and with steps the English of each Hebrew text. */

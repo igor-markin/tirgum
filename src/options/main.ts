@@ -11,7 +11,6 @@ import { mb, pairTitle } from '../lib/format';
 import { send } from '../lib/messages';
 import type { ModelsState, PairState } from '../lib/models';
 import { getSettings, setSettings, DEFAULT_SETTINGS, type Settings } from '../lib/config';
-import { HE_PAIR, type HeModel } from '../lib/lang';
 import { ALL_SITES, hasAllSites, requestAllSites, requestModelAccess } from '../lib/access';
 import * as journal from '../lib/journal';
 
@@ -118,70 +117,6 @@ function errorText(p: PairState): HTMLElement {
   );
 }
 
-// ---------- Hebrew → English model (Igor 08.12: Mozilla tiny or OPUS-MT big) ----------
-
-function heModelBlock(state: ModelsState, settings: Settings): Node[] {
-  const tiny = state.pairs.find((p) => p.pair === HE_PAIR.tiny);
-  const big = state.pairs.find((p) => p.pair === HE_PAIR.big);
-  if (!tiny || !big) return [];
-  const bigReady = !!big.installedVersion;
-  const chosen: HeModel = settings.heModel === 'big' && bigReady ? 'big' : 'tiny';
-  const choose = async (m: HeModel) => { await setSettings({ heModel: m }); void draw(); };
-
-  const option = (m: HeModel, name: string, about: string, enabled: boolean) => {
-    const id = `he-model-${m}`;
-    const input = h('input', { type: 'radio', name: 'he-model', id, value: m, checked: chosen === m, disabled: !enabled, 'data-focus': id });
-    input.addEventListener('change', () => void choose(m));
-    return h('label', { class: 'choice', for: id }, input,
-      h('span', { class: 'grow' }, h('span', { class: 'name' }, name, chosen === m ? ' — выбрана' : ''), h('span', { class: 'meta' }, about)));
-  };
-
-  const size = (p: PairState) => (p.available ? mb(p.available.size) : null);
-  const bigAbout = [
-    `Helsinki-NLP OPUS-MT, лицензия ${big.license}`,
-    size(big),
-    'точнее понимает смысл, но переводит медленнее',
-  ].filter(Boolean).join(', ');
-
-  const card = h('section', { class: 'card cut', 'data-pair': big.pair, 'aria-label': 'Модель для иврита' },
-    h('div', { class: 'name' }, 'Модель для иврита'),
-    h('span', { class: 'lead' }, 'Какой моделью переводить с иврита на английский, первый шаг перевода на русский.'),
-    option('tiny', 'Быстрая (Mozilla)', ['модель Firefox', size(tiny)].filter(Boolean).join(', '), true),
-    option('big', 'Точная (OPUS-MT big)', bigAbout, bigReady));
-
-  const row = h('div', { class: 'row' });
-  if (!big.available && !bigReady) {
-    row.append(h('div', { class: 'grow' }, h('span', { class: 'state' }, icon('info'), 'Точная модель ещё готовится. Она появится здесь после «Проверить обновления».')));
-  } else if (big.status === 'downloading' && big.progress) {
-    const { done, total } = big.progress;
-    row.append(
-      h('div', { class: 'grow' }, h('span', { class: 'state', role: 'status' }, `Скачивается: ${mb(done).replace(' МБ', '')} из ${mb(total)}`)),
-      button('Отменить', `cancel-${big.pair}`, () => void send({ type: 'models:cancel', pair: big.pair })));
-    const pct = total ? Math.round((done / total) * 100) : 0;
-    card.append(h('div', { class: 'bar', role: 'progressbar', 'aria-label': 'Загрузка точной модели', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(pct) }, h('i', { style: `width:${pct}%` })));
-  } else if (big.status === 'error' && big.error) {
-    row.append(button(big.error.kind === 'checksum' ? 'Скачать снова' : 'Повторить', `retry-${big.pair}`, () => void download([big.pair]), true));
-    card.append(errorText(big));
-  } else if (bigReady) {
-    row.append(h('div', { class: 'grow' }, h('span', { class: 'state' }, icon('check'), `Точная модель установлена, версия ${big.installedVersion}`)));
-    if (big.updateAvailable && big.available) row.append(button(`Обновить до ${big.available.version}`, `update-${big.pair}`, () => void download([big.pair]), true));
-    row.append(button('Удалить', `remove-${big.pair}`, async () => {
-      if (settings.heModel === 'big') await setSettings({ heModel: 'tiny' });
-      void send({ type: 'models:remove', pair: big.pair });
-    }));
-  } else {
-    row.append(
-      h('div', { class: 'grow' }, h('span', { class: 'state' }, 'Точная модель не скачана')),
-      button(`Скачать ${size(big)} и включить`, `download-${big.pair}`, async () => {
-        await setSettings({ heModel: 'big' }); // takes effect once downloaded; until then the fast model translates
-        void download([big.pair]);
-      }, true));
-  }
-  card.append(row);
-  return [card,
-    h('div', { class: 'note' }, icon('info'), h('span', {}, 'Модель меняется сразу: уже переведённую страницу переведите заново из окна расширения. Переключать модель можно и там.'))];
-}
-
 function renderLanguages(): Node[] {
   const settings = currentSettings;
   const title = h('div', { class: 'title' },
@@ -189,8 +124,7 @@ function renderLanguages(): Node[] {
     h('p', { class: 'lead' }, 'Модели скачиваются только по кнопке и проверяются по SHA-256. После скачивания перевод работает без интернета.'));
   if (!models) return [title, h('p', { class: 'meta' }, 'Загружаю…')];
   const out: Node[] = [title];
-  // the main sets; another model for the same languages (big) is in its own block below
-  const main = models.pairs.filter((p) => !p.variant);
+  const main = models.pairs;
   const busy = main.some((p) => p.status === 'downloading');
   const none = main.every((p) => !p.installedVersion);
   if (none && !busy && main.every((p) => p.status !== 'error')) {
@@ -207,7 +141,6 @@ function renderLanguages(): Node[] {
   }
   out.push(h('div', { class: 'cards' }, ...main.map(pairCard)));
   out.push(h('div', { class: 'note' }, icon('info'), h('span', {}, 'Иврит переводится через английский, поэтому для иврита нужны оба набора.')));
-  out.push(...heModelBlock(models, settings));
   const check = models.manifest === 'loading'
     ? h('span', { class: 'meta', role: 'status' }, 'Проверяю…')
     : models.manifest === 'error'
@@ -363,7 +296,6 @@ function renderAbout(): Node[] {
       h('dt', {}, 'Ошибки и пожелания'), h('dd', {}, link('https://github.com/igor-markin/tirgum/issues', 'задачи на GitHub')),
       h('dt', {}, 'Движок перевода'), h('dd', {}, 'bergamot-translator v0.6.0 (MPL-2.0), ', link('https://github.com/mozilla/translations', 'исходники mozilla/translations')),
       h('dt', {}, 'Модели перевода'), h('dd', {}, 'открытые модели, обученные Mozilla (MPL-2.0), ', link('https://github.com/igor-markin/tirgum-models/releases', 'наше зеркало')),
-      h('dt', {}, 'Точная модель для иврита'), h('dd', {}, 'OPUS-MT, Language Technology Research Group, University of Helsinki (CC-BY 4.0), изменена для движка Firefox; что изменено — в NOTICE ниже, файлы в ', link('https://github.com/igor-markin/tirgum-models/releases', 'нашем зеркале')),
       h('dt', {}, 'Шрифты'), h('dd', {}, 'IBM Plex Sans и IBM Plex Sans Hebrew (SIL OFL 1.1)'),
       h('dt', {}, 'Лицензии'), h('dd', {}, link(chrome.runtime.getURL('NOTICE.txt'), 'NOTICE: тексты всех лицензий'))),
   ];

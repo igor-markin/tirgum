@@ -6,7 +6,7 @@
 // worker sleeps. It answers only messages the background addresses to it.
 
 import { BUNDLED_MANIFEST, MODELS_MANIFEST_URL, TEST_BUILD } from '../lib/config';
-import { detectScript, HE_PAIR, pairsFor, toPieces, type HeModel, type Source } from '../lib/lang';
+import { detectScript, pairsFor, toPieces, type Source } from '../lib/lang';
 import { termsAmongNumbers, wholeTerm, withHints } from '../lib/glossary';
 import { nothingToTranslate, protect } from '../lib/keep';
 import type { BatchResult, Request, TranslateResult } from '../lib/messages';
@@ -31,10 +31,9 @@ const ready = (async () => {
 
 /** Load the pairs into one engine, unless it already has the installed version. */
 async function ensureLoaded(m: ModelManager, e: Engine, pairs: string[]): Promise<boolean> {
-  // one Hebrew model per engine: switching starts the engine afresh, so the other model's memory
-  // goes back too (an engine with big grows to about 1.1 GB)
-  const switching = pairs.some((p) => p.startsWith('heen')) && Object.values(HE_PAIR).some((o) => !pairs.includes(o) && e.loaded.has(o));
-  if (switching || e.stale) e.restart();
+  // a model in it was updated or removed: start afresh (a model loaded after another was deleted
+  // hit «memory access out of bounds», 08.12)
+  if (e.stale) e.restart();
   for (const pair of pairs) {
     const state = m.state().pairs.find((p) => p.pair === pair);
     if (!state?.installedVersion) return false;
@@ -48,17 +47,12 @@ async function ensureLoaded(m: ModelManager, e: Engine, pairs: string[]): Promis
   return true;
 }
 
-/** The Hebrew model to use: big only when chosen and downloaded, else Mozilla's tiny. */
-function heModel(m: ModelManager, want?: HeModel): HeModel {
-  return want === 'big' && m.isInstalled(HE_PAIR.big) ? 'big' : 'tiny';
-}
-
 class NoModels extends Error {}
 
-function onEngine<T>(m: ModelManager, source: Source, he: HeModel, priority: number, owner: string | undefined,
+function onEngine<T>(m: ModelManager, source: Source, priority: number, owner: string | undefined,
   work: (e: Engine) => Promise<T>): Promise<T> {
   return pool.run(priority, async (e) => {
-    if (!(await ensureLoaded(m, e, pairsFor(source, he)))) throw new NoModels();
+    if (!(await ensureLoaded(m, e, pairsFor(source)))) throw new NoModels();
     return work(e);
   }, owner);
 }
@@ -78,7 +72,7 @@ function journal(url: string | undefined, entries: Omit<NewEntry, 'site' | 'page
 
 /** F11, F12: a selection, as plain text. */
 async function translate(m: ModelManager, q: Extract<Request, { type: 'translate' }>): Promise<TranslateResult> {
-  const { text, heModel: want } = q;
+  const { text } = q;
   const clean = text.trim();
   if (clean.length > MAX_SELECTION) return { ok: false, error: 'too-long' };
   const source = detectScript(clean);
@@ -88,19 +82,18 @@ async function translate(m: ModelManager, q: Extract<Request, { type: 'translate
     const alone = source === 'he' ? wholeTerm(clean) : null;
     if (alone) return { ok: true, text: alone, source };
     const paras = toPieces(source === 'he' ? withHints(clean, false) : clean);
-    const he = heModel(m, want);
     const steps = !!q.journal && source === 'he';
-    const r = await onEngine(m, source, he, PRIORITY.selection, undefined,
-      (e) => e.call({ type: 'translate', source, heen: HE_PAIR[he], texts: paras.flat(), html: false, steps }) as Promise<Translated>);
+    const r = await onEngine(m, source, PRIORITY.selection, undefined,
+      (e) => e.call({ type: 'translate', source, texts: paras.flat(), html: false, steps }) as Promise<Translated>);
     const out = r.texts;
     let at = 0;
     if (q.journal) {
       journal(q.url, paras.flat().map((src, i) => ({
         source, kind: 'selection' as const, html: false, src, ru: out[i],
-        ...(source === 'he' ? { en: r.en?.[i], model: he } : {}),
+        ...(source === 'he' ? { en: r.en?.[i] } : {}),
       })));
     }
-    return { ok: true, text: paras.map((p) => p.map(() => out[at++]).join('\n')).join('\n\n'), source, ...(source === 'he' ? { model: he } : {}) };
+    return { ok: true, text: paras.map((p) => p.map(() => out[at++]).join('\n')).join('\n\n'), source };
   } catch (e) {
     const f = failure(e);
     return f.error === 'cancelled' ? { ok: false, error: 'engine' } : f;
@@ -115,10 +108,9 @@ async function batch(m: ModelManager, q: Extract<Request, { type: 'page:batch' }
     const whole = q.texts.map((t) => (q.source !== 'he' ? null : wholeTerm(t) ?? termsAmongNumbers(t, q.html) ?? (q.html && nothingToTranslate(t) ? t : null)));
     const kept = q.texts.filter((_, i) => whole[i] === null).map((t) => (q.html ? protect(t) : { html: t, restore: (o: string) => o }));
     const rest = kept.map((k) => (q.source === 'he' ? withHints(k.html, q.html) : k.html));
-    const he = heModel(m, q.heModel);
     const steps = !!q.journal && q.source === 'he';
-    const r: Translated = rest.length ? await onEngine(m, q.source, he, q.visible ? PRIORITY.visible : PRIORITY.rest, owner,
-      (e) => e.call({ type: 'translate', source: q.source, heen: HE_PAIR[he], texts: rest, html: q.html, steps }) as Promise<Translated>) : { texts: [] };
+    const r: Translated = rest.length ? await onEngine(m, q.source, q.visible ? PRIORITY.visible : PRIORITY.rest, owner,
+      (e) => e.call({ type: 'translate', source: q.source, texts: rest, html: q.html, steps }) as Promise<Translated>) : { texts: [] };
     const out = r.texts;
     let at = 0;
     const texts = whole.map((w) => w ?? (at++, kept[at - 1].restore(out[at - 1])));
@@ -128,7 +120,7 @@ async function batch(m: ModelManager, q: Extract<Request, { type: 'page:batch' }
       const got = texts.filter((_, i) => whole[i] === null);
       journal(q.url, sent.map((src, i) => ({
         source: q.source, kind: q.html ? 'page' as const : 'attr' as const, html: q.html, src, ru: got[i],
-        ...(q.source === 'he' ? { en: r.en ? kept[i].restore(r.en[i]) : undefined, model: he } : {}),
+        ...(q.source === 'he' ? { en: r.en ? kept[i].restore(r.en[i]) : undefined } : {}),
       })));
     }
     return { ok: true, texts };

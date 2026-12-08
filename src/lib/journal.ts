@@ -26,7 +26,7 @@ export interface JournalEntry {
   en?: string;
   /** the Russian the page showed */
   ru: string;
-  /** Hebrew only: which Hebrew → English model (tiny or big) */
+  /** Hebrew only: which Hebrew → English model (entries before 0.5.0: tiny or big) */
   model?: string;
   /** ISO times: first and last seen, and how many times it was translated */
   first: string;

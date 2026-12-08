@@ -110,47 +110,6 @@
           "upstream": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/fcd0f93e-defa-4990-9592-370fb368e81d.spm"
         }
       ]
-    },
-    {
-      "from": "he",
-      "to": "en",
-      "version": "1.0",
-      "ship": true,
-      "license": "CC-BY-4.0",
-      "variant": "big",
-      "about": "OPUS-MT transformer-big he-en (Helsinki-NLP, Tatoeba opusTCv20210807+bt, 2022-03-13), converted for Bergamot: intgemm8 without alphas, vocab padded to 60272, src/trg spm renumbered to its vocab.yml. No shortlist.",
-      "config": {
-        "gemm-precision": "int8shiftAll"
-      },
-      "files": [
-        {
-          "type": "model",
-          "name": "heen-opus-big-model.bin",
-          "asset": "heen-opus-big-model.bin",
-          "size": 238948782,
-          "sha256": "bda8b3d537f33969de7bbc032d84da95844b0e050eac75c5ca44224a78566a61",
-          "url": "https://github.com/igor-markin/tirgum-models/releases/download/models-v3-heen-big/heen-opus-big-model.bin",
-          "upstream": "https://object.pouta.csc.fi/Tatoeba-MT-models/heb-eng/opusTCv20210807+bt_transformer-big_2022-03-13.zip"
-        },
-        {
-          "type": "srcvocab",
-          "name": "heen-opus-big-src.spm",
-          "asset": "heen-opus-big-src.spm",
-          "size": 1512632,
-          "sha256": "3e3ef6cc5084bc0acef70d9f737ffbff230035c12d9bf41c350d7c5e6044b766",
-          "url": "https://github.com/igor-markin/tirgum-models/releases/download/models-v3-heen-big/heen-opus-big-src.spm",
-          "upstream": "https://object.pouta.csc.fi/Tatoeba-MT-models/heb-eng/opusTCv20210807+bt_transformer-big_2022-03-13.zip"
-        },
-        {
-          "type": "trgvocab",
-          "name": "heen-opus-big-trg.spm",
-          "asset": "heen-opus-big-trg.spm",
-          "size": 1512632,
-          "sha256": "e18d42745a1a6ff4c71f9b00ca8897c00dad71b17478514067e0c8c3f7ce5639",
-          "url": "https://github.com/igor-markin/tirgum-models/releases/download/models-v3-heen-big/heen-opus-big-trg.spm",
-          "upstream": "https://object.pouta.csc.fi/Tatoeba-MT-models/heb-eng/opusTCv20210807+bt_transformer-big_2022-03-13.zip"
-        }
-      ]
     }
   ]
 }

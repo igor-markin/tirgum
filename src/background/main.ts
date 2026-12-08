@@ -30,8 +30,8 @@ async function offscreen<T>(req: Request, url?: string): Promise<T> {
   // the offscreen document cannot read chrome.storage: the Hebrew model choice and whether to keep
   // a journal go with each request, and the tab's address for the journal
   if (req.type === 'translate' || req.type === 'page:batch') {
-    const { heModel, journal } = await getSettings();
-    req = { ...req, heModel, journal, url };
+    const { journal } = await getSettings();
+    req = { ...req, journal, url };
   }
   return chrome.runtime.sendMessage({ ...req, target: 'offscreen' }) as Promise<T>;
 }

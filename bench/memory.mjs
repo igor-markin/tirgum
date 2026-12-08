@@ -5,10 +5,9 @@
 // How much memory the extension's process takes (Linux): after the models load, after a page is
 // translated with N engines, and after the engines have been idle.
 //
-//   node bench/memory.mjs [--engines 1,3] [--model tiny|big] [--idle 5000] [--page bench/pages/news-he.html]
+//   node bench/memory.mjs [--engines 1,3] [--idle 5000] [--page bench/pages/news-he.html]
 //
-// Needs the test build (node scripts/build.mjs --test), the models in .models and, for --model big,
-// the big Hebrew model in BIG_DIR (see e2e/server.mjs). --idle sets how long an engine may stay idle
+// Needs the test build (node scripts/build.mjs --test) and the models in .models. --idle sets how long an engine may stay idle
 // (ms) for this run; builds before 08.12 have no idle stop and no engines:stats, so --idle 0 skips both.
 
 import { chromium } from 'playwright';
@@ -24,7 +23,6 @@ const arg = (name, dflt) => {
   return i > 0 ? process.argv[i + 1] : dflt;
 };
 const engines = arg('engines', '1,3').split(',').map(Number);
-const heModel = arg('model', 'big');
 const idle = Number(arg('idle', '5000'));
 const pageFile = resolve(root, arg('page', 'bench/pages/news-he.html'));
 const EXT = resolve(root, 'dist/test-extension');
@@ -66,19 +64,9 @@ async function run(n) {
   await first.getByRole('button', { name: /^Скачать / }).click();
   await first.getByText('Языки скачаны и проверены').waitFor({ timeout: 120_000 });
   await first.close();
-  if (heModel === 'big') {
-    await off({ type: 'models:download', pairs: ['heen-big'] });
-    for (;;) {
-      const big = (await off({ type: 'models:get' })).pairs.find((p) => p.pair === 'heen-big');
-      if (big.installedVersion) break;
-      if (big.status === 'error') throw new Error('big: ' + JSON.stringify(big.error));
-      await new Promise((r) => setTimeout(r, 250));
-    }
-    await sw.evaluate(async () => chrome.storage.local.set({ settings: { ...((await chrome.storage.local.get('settings')).settings ?? {}), heModel: 'big' } }));
-  }
   await off(idle ? { type: 'engines:set', count: n, idleMs: idle } : { type: 'engines:set', count: n });
   const stats = async () => (idle ? (await off({ type: 'engines:stats' })).map((s) => MB(s.heap)) : null);
-  const row = { engines: n, model: heModel };
+  const row = { engines: n };
   await new Promise((r) => setTimeout(r, 2000));
   row.before = extensionMemory();
 

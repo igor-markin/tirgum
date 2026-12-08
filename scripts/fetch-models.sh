@@ -12,7 +12,6 @@ mkdir -p "$dir"
 hash() { shasum -a 256 "$1" | cut -d' ' -f1; }
 node -e '
   const m = require("./models/manifest.json");
-  // the big Hebrew model (239 MB) is left out: the tests use a stand-in, BIG_DIR serves the real one
   for (const p of m.pairs) if (p.ship && !p.variant) for (const f of p.files) console.log(f.sha256, f.asset, f.url);
 ' | while read -r sha asset url; do
   if [ -f "$dir/$asset" ] && [ "$(hash "$dir/$asset")" = "$sha" ]; then continue; fi
