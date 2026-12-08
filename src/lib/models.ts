@@ -6,8 +6,10 @@ import { sha256Hex } from './sha';
 import type { FileStore } from './store';
 
 /** One file of a model pair, as in the release's manifest.json (made by scripts/mirror.py). */
+export type FileType = 'model' | 'lex' | 'vocab' | 'srcvocab' | 'trgvocab';
 export interface ManifestFile {
-  type: 'model' | 'lex' | 'vocab';
+  /** lex (the shortlist) is optional; a model has one shared vocab or a source and a target one */
+  type: FileType;
   name: string;
   asset: string;
   size: number;
@@ -20,6 +22,10 @@ export interface ManifestPair {
   version: string;
   ship: boolean;
   license: string;
+  /** another model for the same languages, offered beside the default one: "big" (OPUS-MT big he→en, 08.12) */
+  variant?: string;
+  /** engine settings that differ from Firefox's for its own models (gemm-precision, beam-size…) */
+  config?: Record<string, string>;
   files: ManifestFile[];
 }
 export interface Manifest {
@@ -35,6 +41,7 @@ export interface PairState {
   pair: string;
   from: string;
   to: string;
+  variant?: string;
   license: string;
   /** version and size offered by the manifest (null when the manifest could not be read) */
   available: { version: string; size: number } | null;
@@ -50,22 +57,52 @@ export interface ModelsState {
   pairs: PairState[];
 }
 
-const KNOWN: Record<string, { from: string; to: string }> = {
+const KNOWN: Record<string, { from: string; to: string; variant?: string }> = {
   heen: { from: 'he', to: 'en' },
   enru: { from: 'en', to: 'ru' },
+  // Igor 08.12: Hebrew → English with OPUS-MT big as a switch beside Mozilla's tiny one; downloaded on its own
+  'heen-big': { from: 'he', to: 'en', variant: 'big' },
 };
+
+/** The files of one installed pair, for the engine. */
+export interface PairFiles {
+  version: string;
+  files: Partial<Record<FileType, ArrayBuffer>>;
+  config?: Record<string, string>;
+}
+
+const TYPES: FileType[] = ['model', 'lex', 'vocab', 'srcvocab', 'trgvocab'];
+/** A pair's files make a model: the model and either one vocab or a source and a target one; lex may be missing. */
+function complete(types: string[]): boolean {
+  const has = (t: string) => types.filter((x) => x === t).length === 1;
+  if (types.some((t) => !TYPES.includes(t as FileType)) || new Set(types).size !== types.length || !has('model')) return false;
+  return has('vocab') ? !types.includes('srcvocab') && !types.includes('trgvocab') : has('srcvocab') && has('trgvocab');
+}
 
 /** allowLocal: test builds serve models from http://127.0.0.1. */
 export function parseManifest(json: unknown, allowLocal = false): Manifest {
   const m = json as Manifest;
   if (!m || m.schema !== 1 || !Array.isArray(m.pairs)) throw new Error('manifest: unknown format');
   for (const p of m.pairs) {
-    if (!p.from || !p.to || !p.version || !Array.isArray(p.files) || p.files.length !== 3) throw new Error('manifest: bad pair');
+    if (!p.from || !p.to || !p.version || !Array.isArray(p.files) || !complete(p.files.map((f) => f.type))) throw new Error('manifest: bad pair');
+    if (p.config !== undefined && (typeof p.config !== 'object' || Object.values(p.config).some((v) => typeof v !== 'string'))) throw new Error('manifest: bad config');
     for (const f of p.files) {
       if (!/^[0-9a-f]{64}$/.test(f.sha256) || !(f.size > 0) || !(/^https:\/\//.test(f.url) || (allowLocal && /^http:\/\/127\.0\.0\.1[:/]/.test(f.url)))) throw new Error('manifest: bad file ' + f.name);
     }
   }
   return m;
+}
+
+const key = (p: ManifestPair) => `${p.from}${p.to}:${p.variant ?? ''}`;
+/**
+ * The manifest from the network, plus the bundled pairs it has nothing for: the big Hebrew model
+ * lives in its own release (models-v3-heen-big, 08.12), so the older release's manifest does not
+ * list it, and reading that one must not take it away.
+ */
+export function withBundled(net: Manifest, bundled?: Manifest): Manifest {
+  if (!bundled) return net;
+  const have = new Set(net.pairs.map(key));
+  return { ...net, pairs: [...net.pairs, ...bundled.pairs.filter((p) => !have.has(key(p)))] };
 }
 
 /** Compare versions like "2.1" and "10.0" numerically, part by part. */
@@ -133,7 +170,7 @@ export class ModelManager {
     try {
       const r = await this.fetchFn(this.manifestUrl, { cache: 'no-store' });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      this.manifest = parseManifest(await r.json(), this.allowLocal);
+      this.manifest = withBundled(parseManifest(await r.json(), this.allowLocal), this.bundled);
       this.manifestState = 'ok';
       this.fresh = true;
       this.manifestError = undefined;
@@ -148,7 +185,7 @@ export class ModelManager {
   private offer(pair: string): ManifestPair | undefined {
     const k = KNOWN[pair];
     return this.manifest?.pairs
-      .filter((p) => p.ship && p.from === k.from && p.to === k.to)
+      .filter((p) => p.ship && p.from === k.from && p.to === k.to && (p.variant ?? '') === (k.variant ?? ''))
       .sort((a, b) => (newer(a.version, b.version) ? -1 : 1))[0];
   }
 
@@ -161,6 +198,7 @@ export class ModelManager {
       const error = this.errors.get(pair);
       return {
         pair, from: k.from, to: k.to,
+        ...(k.variant ? { variant: k.variant } : {}),
         license: offer?.license ?? 'MPL-2.0',
         available: offer ? { version: offer.version, size: offer.files.reduce((s, f) => s + f.size, 0) } : null,
         installedVersion: inst,
@@ -240,6 +278,7 @@ export class ModelManager {
       await this.store.putInstalled({
         pair, version: offer.version, installedAt: new Date().toISOString(),
         assets: Object.fromEntries(offer.files.map((f) => [f.type, f.asset])),
+        ...(offer.config ? { config: offer.config } : {}),
       });
       this.installed.set(pair, offer.version);
       if (old && old.version !== offer.version) {
@@ -278,16 +317,17 @@ export class ModelManager {
     this.emit();
   }
 
-  /** The three files of an installed pair, for the engine. */
-  async files(pair: string): Promise<{ version: string; model: ArrayBuffer; lex: ArrayBuffer; vocab: ArrayBuffer } | null> {
+  /** The files of an installed pair, for the engine. */
+  async files(pair: string): Promise<PairFiles | null> {
     const rec = await this.store.getInstalled(pair);
     if (!rec) return null;
-    const get = async (t: string) => {
-      const d = await this.store.getFile(rec.assets[t]);
-      if (!d) throw new Error(`model file missing: ${rec.assets[t]}`);
-      return d;
-    };
-    return { version: rec.version, model: await get('model'), lex: await get('lex'), vocab: await get('vocab') };
+    const files: PairFiles['files'] = {};
+    for (const [t, asset] of Object.entries(rec.assets)) {
+      const d = await this.store.getFile(asset);
+      if (!d) throw new Error(`model file missing: ${asset}`);
+      files[t as FileType] = d;
+    }
+    return { version: rec.version, files, ...(rec.config ? { config: rec.config } : {}) };
   }
 }
 

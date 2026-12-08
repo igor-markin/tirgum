@@ -2,11 +2,12 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import type { HeModel } from './lang';
 import type { ModelsState } from './models';
 
 /** Requests any part of the extension sends to the background service worker. */
 export type Request =
-  | { type: 'translate'; text: string }
+  | { type: 'translate'; text: string; heModel?: HeModel }
   | { type: 'models:get' }
   | { type: 'models:download'; pairs: string[] }
   | { type: 'models:cancel'; pair: string }
@@ -14,14 +15,14 @@ export type Request =
   | { type: 'models:refresh' }
   | { type: 'open-options'; tab?: string }
   /** a page's units (html) or attributes (text) from one translation session of a tab */
-  | { type: 'page:batch'; session: string; source: 'he' | 'en'; texts: string[]; html: boolean; visible: boolean }
+  | { type: 'page:batch'; session: string; source: 'he' | 'en'; texts: string[]; html: boolean; visible: boolean; heModel?: HeModel }
   /** Stop: drop that session's queued batches */
   | { type: 'page:cancel'; session: string }
   /** test builds: how many engines may run side by side */
   | { type: 'engines:set'; count: number };
 
 export type TranslateResult =
-  | { ok: true; text: string; source: 'he' | 'en' }
+  | { ok: true; text: string; source: 'he' | 'en'; model?: HeModel }
   | { ok: false; error: 'no-models' | 'unsupported' | 'too-long' | 'engine'; detail?: string };
 
 export type BatchResult =

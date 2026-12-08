@@ -7,6 +7,9 @@
 //   /pages/<file>              test pages from e2e/pages
 //   /__log                     GET: requests since the last reset, then reset
 //   /__mode?corrupt=<asset>    corrupt one asset (empty value: none); &offline=1 answers 503
+// The big Hebrew model (239 MB) is served from BIG_DIR when set (speed measurements); otherwise the
+// served manifest offers a stand-in for it: Mozilla's tiny he→en files laid out as OPUS-MT big comes
+// (no lex, a source and a target vocab, its own engine settings).
 import { createServer } from 'node:http';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -19,6 +22,26 @@ export function startServer(modelsDir = process.env.MODELS_DIR ?? resolve(root, 
     throw new Error(`no model files in ${modelsDir}: run scripts/fetch-models.sh or set MODELS_DIR`);
   }
   const manifest = JSON.parse(readFileSync(resolve(root, 'models/manifest.json'), 'utf8'));
+  const tiny = manifest.pairs.find((p) => p.from === 'he' && p.to === 'en' && p.ship && !p.variant);
+  const of = (t) => tiny.files.find((f) => f.type === t);
+  const alias = {};
+  const real = manifest.pairs.find((p) => p.variant === 'big');
+  const bigDir = process.env.BIG_DIR;
+  if (bigDir && real.files.every((f) => existsSync(resolve(bigDir, f.asset)))) {
+    for (const f of real.files) alias[f.asset] = resolve(bigDir, f.asset);
+  } else {
+    manifest.pairs = manifest.pairs.filter((p) => p !== real);
+    manifest.pairs.push(standIn());
+  }
+  function standIn() { return {
+    from: 'he', to: 'en', version: '9.0', ship: true, license: 'CC-BY-4.0', variant: 'big',
+    config: { 'gemm-precision': 'int8shiftAlphaAll', 'max-length-factor': '3.0' },
+    files: [['model', of('model')], ['srcvocab', of('vocab')], ['trgvocab', of('vocab')]].map(([type, f]) => {
+      const asset = `heen-big-9.0-${type}.bin`;
+      alias[asset] = f.asset;
+      return { ...f, type, name: `${type}.bin`, asset };
+    }),
+  }; }
   for (const p of manifest.pairs) for (const f of p.files) f.url = `http://127.0.0.1:${PORT}/${f.asset}`;
   let log = [];
   let corrupt = '';
@@ -51,7 +74,7 @@ export function startServer(modelsDir = process.env.MODELS_DIR ?? resolve(root, 
     }
     const known = manifest.pairs.some((p) => p.files.some((f) => f.asset === name));
     if (!known) { res.statusCode = 404; return res.end(); }
-    let body = readFileSync(resolve(modelsDir, name));
+    let body = readFileSync(resolve(modelsDir, alias[name] ?? name));
     if (corrupt === name) { body = Buffer.from(body); body[100] ^= 0xff; }
     res.setHeader('content-length', body.length);
     res.end(body);

@@ -28,6 +28,10 @@ h1{font-size:var(--fs-xl)}
 .foot{display:flex;flex-wrap:wrap;align-items:center;gap:12px;border-top:1px solid var(--line-soft);padding-top:16px}
 .switch{display:flex;align-items:center;gap:12px;font-size:var(--fs-m);font-weight:600;cursor:pointer}
 .switch input{width:20px;height:20px;accent-color:var(--accent)}
+.choice{display:flex;align-items:flex-start;gap:12px;padding:10px 0;cursor:pointer}
+.choice input{width:20px;height:20px;margin-top:2px;accent-color:var(--accent)}
+.choice input:disabled+span{opacity:.55}
+.choice .grow{display:flex;flex-direction:column;gap:2px}
 .empty{border:1px dashed var(--line);padding:20px;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
 dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 20px;margin:0;font-size:var(--fs-s)}dt{color:var(--muted)}dd{margin:0}
 /* first run */

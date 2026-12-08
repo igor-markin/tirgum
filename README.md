@@ -23,6 +23,23 @@ allow access to all sites. After `git pull && npm run build` press **Reload** on
 `npm run pack` builds `dist/tirgum-<version>.zip`. Listing texts, privacy policy, permission
 justifications and screenshots are in [`store/`](store/README.md).
 
+## Hebrew model switch (08.12)
+
+Hebrew → English can run on Mozilla's tiny model (default) or on OPUS-MT big (Helsinki-NLP,
+CC-BY 4.0), which keeps the meaning better and is slower. Settings → Языки → «Модель для иврита»
+downloads the big one and chooses it; the popup switches between the two on a Hebrew page and
+translates the page again, to compare. The big model is a pair of its own in the mirror's manifest
+(`"variant": "big"`): no shortlist, a source and a target vocab (`srcvocab`, `trgvocab`), its own
+engine settings in `config`. An engine keeps one Hebrew model at a time. The big model is in its own release
+`models-v3-heen-big` of the mirror, so it is bundled in `models/manifest.json` and kept when the older
+release's manifest is read (`withBundled`); its attribution goes into NOTICE.txt
+(`models/NOTICE-heen-big.txt`). The end-to-end tests use a stand-in built from the tiny files
+(`e2e/server.mjs`); `BIG_DIR=<dir> node bench/page.mjs --model big` measures the real one.
+
+Whole news page (`bench/pages/news-he.html`, 23 blocks), cloud Chromium on 4 cores, two runs each,
+08.12: tiny with 1/2/3 engines 4.1 / 2.8, 2.9 / 1.8, 1.9 / 0.8 s; big 24.8 / 20.7, 13.9 / 12.6,
+10.0 / 8.6 s. The big model is about 7–10 times slower and takes about 240 MB in every engine.
+
 ## Stage 3: whole-page translation
 
 | Path | What |

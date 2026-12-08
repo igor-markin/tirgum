@@ -9,6 +9,8 @@ export interface Installed {
   /** file type (model, lex, vocab) → asset name in the files store */
   assets: Record<string, string>;
   installedAt: string;
+  /** engine settings of this model, when the manifest gave any */
+  config?: Record<string, string>;
 }
 
 /** Model files and their bookkeeping, in the extension's IndexedDB. */

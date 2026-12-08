@@ -13,12 +13,16 @@ export const BUNDLED_MANIFEST: unknown = __BUNDLED_MANIFEST__;
 /** Test builds: models come from a local server, the shadow DOM is open. */
 export const TEST_BUILD: boolean = __TEST__;
 
+import type { HeModel } from './lang';
+
 /** Settings kept in chrome.storage.local. */
 export interface Settings {
   /** F13: the small button next to selected text */
   selectionButton: boolean;
+  /** Hebrew → English model: Mozilla's tiny or OPUS-MT big (Igor 08.12); big works only once downloaded */
+  heModel: HeModel;
 }
-export const DEFAULT_SETTINGS: Settings = { selectionButton: false }; // on only after access to all sites (P5)
+export const DEFAULT_SETTINGS: Settings = { selectionButton: false, heModel: 'tiny' }; // button on only after access to all sites (P5)
 
 export async function getSettings(): Promise<Settings> {
   const { settings } = await chrome.storage.local.get('settings');

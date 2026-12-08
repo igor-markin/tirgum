@@ -26,6 +26,8 @@ async function ensureOffscreen(): Promise<void> {
 
 async function offscreen<T>(req: Request): Promise<T> {
   await ensureOffscreen();
+  // the offscreen document cannot read chrome.storage: the Hebrew model choice goes with each request
+  if (req.type === 'translate' || req.type === 'page:batch') req = { ...req, heModel: (await getSettings()).heModel };
   return chrome.runtime.sendMessage({ ...req, target: 'offscreen' }) as Promise<T>;
 }
 
