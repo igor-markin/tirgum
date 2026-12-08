@@ -13,6 +13,8 @@ import type { BatchResult, Request, TranslateResult } from '../lib/messages';
 import { MAX_SELECTION } from '../lib/messages';
 import { ModelManager, parseManifest } from '../lib/models';
 import { openStore } from '../lib/store';
+import { pageOf, record, type NewEntry } from '../lib/journal';
+import type { Translated } from '../engine/worker';
 import { ENGINES, Engine, Pool, PRIORITY } from './pool';
 
 const makeWorker = () => new Worker(new URL('../engine/worker.ts', import.meta.url), { type: 'classic' });
@@ -67,8 +69,16 @@ const failure = (e: unknown) => e instanceof NoModels
     ? { ok: false as const, error: 'cancelled' as const }
     : { ok: false as const, error: 'engine' as const, detail: String((e as Error)?.message ?? e) };
 
+/** Igor 08.12: keep what was translated, per site; a failure to write never stops a translation. */
+function journal(url: string | undefined, entries: Omit<NewEntry, 'site' | 'page'>[]): void {
+  const at = pageOf(url);
+  if (!at || !entries.length) return;
+  record(entries.map((e) => ({ ...e, ...at }))).catch((e) => console.warn('tirgum journal', e));
+}
+
 /** F11, F12: a selection, as plain text. */
-async function translate(m: ModelManager, text: string, want?: HeModel): Promise<TranslateResult> {
+async function translate(m: ModelManager, q: Extract<Request, { type: 'translate' }>): Promise<TranslateResult> {
+  const { text, heModel: want } = q;
   const clean = text.trim();
   if (clean.length > MAX_SELECTION) return { ok: false, error: 'too-long' };
   const source = detectScript(clean);
@@ -79,9 +89,17 @@ async function translate(m: ModelManager, text: string, want?: HeModel): Promise
     if (alone) return { ok: true, text: alone, source };
     const paras = toPieces(source === 'he' ? withHints(clean, false) : clean);
     const he = heModel(m, want);
-    const out = await onEngine(m, source, he, PRIORITY.selection, undefined,
-      (e) => e.call({ type: 'translate', source, heen: HE_PAIR[he], texts: paras.flat(), html: false }) as Promise<string[]>);
+    const steps = !!q.journal && source === 'he';
+    const r = await onEngine(m, source, he, PRIORITY.selection, undefined,
+      (e) => e.call({ type: 'translate', source, heen: HE_PAIR[he], texts: paras.flat(), html: false, steps }) as Promise<Translated>);
+    const out = r.texts;
     let at = 0;
+    if (q.journal) {
+      journal(q.url, paras.flat().map((src, i) => ({
+        source, kind: 'selection' as const, html: false, src, ru: out[i],
+        ...(source === 'he' ? { en: r.en?.[i], model: he } : {}),
+      })));
+    }
     return { ok: true, text: paras.map((p) => p.map(() => out[at++]).join('\n')).join('\n\n'), source, ...(source === 'he' ? { model: he } : {}) };
   } catch (e) {
     const f = failure(e);
@@ -98,10 +116,22 @@ async function batch(m: ModelManager, q: Extract<Request, { type: 'page:batch' }
     const kept = q.texts.filter((_, i) => whole[i] === null).map((t) => (q.html ? protect(t) : { html: t, restore: (o: string) => o }));
     const rest = kept.map((k) => (q.source === 'he' ? withHints(k.html, q.html) : k.html));
     const he = heModel(m, q.heModel);
-    const out = rest.length ? await onEngine(m, q.source, he, q.visible ? PRIORITY.visible : PRIORITY.rest, owner,
-      (e) => e.call({ type: 'translate', source: q.source, heen: HE_PAIR[he], texts: rest, html: q.html }) as Promise<string[]>) : [];
+    const steps = !!q.journal && q.source === 'he';
+    const r: Translated = rest.length ? await onEngine(m, q.source, he, q.visible ? PRIORITY.visible : PRIORITY.rest, owner,
+      (e) => e.call({ type: 'translate', source: q.source, heen: HE_PAIR[he], texts: rest, html: q.html, steps }) as Promise<Translated>) : { texts: [] };
+    const out = r.texts;
     let at = 0;
-    return { ok: true, texts: whole.map((w) => w ?? (at++, kept[at - 1].restore(out[at - 1]))) };
+    const texts = whole.map((w) => w ?? (at++, kept[at - 1].restore(out[at - 1])));
+    if (q.journal) {
+      // what went to the engine, before the glossary hints, and what the page got back
+      const sent = q.texts.filter((_, i) => whole[i] === null);
+      const got = texts.filter((_, i) => whole[i] === null);
+      journal(q.url, sent.map((src, i) => ({
+        source: q.source, kind: q.html ? 'page' as const : 'attr' as const, html: q.html, src, ru: got[i],
+        ...(q.source === 'he' ? { en: r.en ? kept[i].restore(r.en[i]) : undefined, model: he } : {}),
+      })));
+    }
+    return { ok: true, texts };
   } catch (e) {
     return failure(e);
   }
@@ -112,7 +142,7 @@ chrome.runtime.onMessage.addListener((msg: { target?: string; tabId?: number } &
   (async () => {
     const m = await ready;
     switch (msg.type) {
-      case 'translate': return translate(m, msg.text, msg.heModel);
+      case 'translate': return translate(m, msg);
       case 'page:batch': return batch(m, msg, `${msg.tabId}:${msg.session}`);
       case 'page:cancel': return pool.cancel(`${msg.tabId}:${msg.session}`);
       case 'models:get': return m.state();

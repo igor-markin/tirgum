@@ -21,8 +21,13 @@ export interface Settings {
   selectionButton: boolean;
   /** Hebrew → English model: Mozilla's tiny or OPUS-MT big (Igor 08.12); big works only once downloaded */
   heModel: HeModel;
+  /** Igor 08.12: translate pages in Hebrew as soon as they open; works only with access to all sites */
+  autoHebrew: boolean;
+  /** Igor 08.12: keep what was translated (Hebrew → English → Russian) per site, to fix sites later */
+  journal: boolean;
 }
-export const DEFAULT_SETTINGS: Settings = { selectionButton: false, heModel: 'tiny' }; // button on only after access to all sites (P5)
+// the button and auto translation are on only after access to all sites (P5)
+export const DEFAULT_SETTINGS: Settings = { selectionButton: false, heModel: 'tiny', autoHebrew: false, journal: true };
 
 export async function getSettings(): Promise<Settings> {
   const { settings } = await chrome.storage.local.get('settings');

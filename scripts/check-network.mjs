@@ -12,6 +12,8 @@ const ALLOWED = [
   /^https:\/\/github\.com\/igor-markin\/tirgum-models\/releases\/download\/[\w.-]+\/[\w.-]+$/, // models
   /^https:\/\/github\.com\/igor-markin\/tirgum-models\/releases$/, // link on «О программе» (About)
   /^https:\/\/github\.com\/igor-markin\/tirgum$/, // link: our sources
+  /^https:\/\/github\.com\/igor-markin\/tirgum\/issues$/, // link: report a problem
+  /^https:\/\/github\.com\/igor-markin$/, // link: the developer
   /^https:\/\/github\.com\/mozilla\/translations$/, // link: engine sources
   /^https:\/\/(github\.com|objects\.githubusercontent\.com|release-assets\.githubusercontent\.com)\/$/, // permission patterns
   /^http:\/\/mozilla\.org\/MPL\/2\.0\/$/, // licence header

@@ -599,6 +599,10 @@ if (!g.__tirgumPage) {
     void ready.then(async () => {
       switch (msg.type) {
         case 'page:start': await page.start(); break;
+        // Igor 08.12: auto translation, only of a Hebrew page that is not translated yet
+        case 'page:auto':
+          if (page.state === 'idle' && (await page.detect()) === 'he') await page.start();
+          break;
         case 'page:toggle':
           if (page.state === 'idle' || page.state === 'unsupported' || page.state === 'russian') await page.start();
           else page.restore();

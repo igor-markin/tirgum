@@ -62,6 +62,7 @@ for (const [name, entry, format] of [
   ['selection', 'src/content/selection.ts', 'iife'],
   ['result', 'src/content/result.ts', 'iife'],
   ['page', 'src/content/page.ts', 'iife'],
+  ['auto', 'src/content/auto.ts', 'iife'],
 ]) {
   await build({
     ...common,

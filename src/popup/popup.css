@@ -28,3 +28,5 @@ body.popup footer{display:flex;align-items:center;justify-content:space-between;
 .hint{font-size:var(--fs-xs);color:var(--muted)}
 .lock{display:flex;align-items:center;gap:6px}
 a.link{color:var(--accent);cursor:pointer;text-decoration:underline;text-underline-offset:.2em}
+.auto{display:flex;align-items:center;gap:8px;font-size:var(--fs-s);cursor:pointer}
+.auto input{width:16px;height:16px;margin:0;accent-color:var(--accent-strong)}

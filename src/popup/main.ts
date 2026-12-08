@@ -10,6 +10,7 @@ import './popup.css';
 import { h, icon } from '../ui/dom';
 import { send, type PageCommand, type PageStatus } from '../lib/messages';
 import { getSettings, setSettings } from '../lib/config';
+import { hasAllSites, requestAllSites } from '../lib/access';
 import { HE_PAIR, type HeModel } from '../lib/lang';
 import type { ModelsState } from '../lib/models';
 
@@ -32,6 +33,8 @@ let timer = 0;
 /** Hebrew → English model now, and whether the big one is downloaded (the switch shows only then) */
 let heModel: HeModel = 'tiny';
 let bigReady = false;
+/** Igor 08.12: Hebrew pages translate themselves (needs access to all sites) */
+let autoHebrew = false;
 
 const gear = document.getElementById('settings')!;
 gear.innerHTML = GEAR;
@@ -68,7 +71,7 @@ function draw(): void {
   ));
 
   if (noPage) {
-    nodes.push(h('div', { class: 'hint' }, 'На этой странице Chrome не разрешает расширениям работать. Откройте обычный сайт.'));
+    nodes.push(h('div', { class: 'hint' }, 'На этой странице Chrome не разрешает расширениям работать. Откройте обычный сайт.'), autoBox());
     main.replaceChildren(...nodes);
     return;
   }
@@ -145,7 +148,31 @@ function draw(): void {
     ));
   }
 
+  nodes.push(autoBox());
   main.replaceChildren(...nodes);
+}
+
+/** Igor 08.12: the auto translation switch, also in Settings → Автоперевод. */
+function autoBox(): HTMLElement {
+  const input = h('input', { type: 'checkbox', id: 'auto-he', checked: autoHebrew });
+  input.addEventListener('change', () => {
+    if (input.checked) {
+      // Chrome's prompt may close this window: the setting is saved first, and taken back on «no»
+      const asked = requestAllSites();
+      autoHebrew = true;
+      void setSettings({ autoHebrew: true });
+      void asked.then(async (ok) => {
+        if (!ok) { autoHebrew = false; await setSettings({ autoHebrew: false }); return draw(); }
+        if (status.source === 'he' && status.state === 'idle') await cmd({ type: 'page:start' });
+        else draw();
+      });
+    } else {
+      autoHebrew = false;
+      void setSettings({ autoHebrew: false });
+      draw();
+    }
+  });
+  return h('label', { class: 'auto', for: 'auto-he' }, input, h('span', {}, 'Переводить иврит автоматически'));
 }
 
 /** Igor 08.12: compare the two models on the same page, so a translated page is translated again. */
@@ -170,6 +197,7 @@ async function init(): Promise<void> {
   const [settings, models] = await Promise.all([getSettings(), send<ModelsState>({ type: 'models:get' }).catch(() => null)]);
   bigReady = !!models?.pairs.find((p) => p.pair === HE_PAIR.big)?.installedVersion;
   heModel = settings.heModel === 'big' && bigReady ? 'big' : 'tiny';
+  autoHebrew = settings.autoHebrew && (await hasAllSites());
   if (!tabId) { noPage = true; return draw(); }
   try {
     await chrome.scripting.executeScript({ target: { tabId }, files: ['page.js'] });
