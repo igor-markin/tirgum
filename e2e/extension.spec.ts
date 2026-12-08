@@ -283,6 +283,7 @@ test('Hebrew model switch: the big model downloads in Languages and translates, 
   await card.getByRole('button', { name: 'Удалить' }).click();
   await expect(card.getByText('Точная модель не скачана')).toBeVisible();
   await expect(card.getByLabel(/Быстрая \(Mozilla\)/)).toBeChecked();
-  expect(await translate()).toMatchObject({ ok: true, model: 'tiny' });
+  const last = await translate();
+  expect(last, JSON.stringify(last)).toMatchObject({ ok: true, model: 'tiny' });
   await opts.close();
 });
