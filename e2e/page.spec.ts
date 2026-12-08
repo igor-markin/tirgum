@@ -452,6 +452,11 @@ async function journalRows(): Promise<any[]> {
 }
 
 test('the journal keeps Hebrew → English → Russian per site, and the settings page shows it (Igor 08.12)', async () => {
+  // off by default (Igor 08.12: strangers' personal pages are not kept); on here as Igor turns it on
+  await sw.evaluate(async () => {
+    const { settings } = await chrome.storage.local.get('settings');
+    await chrome.storage.local.set({ settings: { ...(settings ?? {}), journal: true } });
+  });
   const page = await openSite('he.html');
   await cmd(page, 'page:start');
   await translated(page).toBe('done');

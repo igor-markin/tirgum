@@ -23,11 +23,12 @@ export interface Settings {
   heModel: HeModel;
   /** Igor 08.12: translate pages in Hebrew as soon as they open; works only with access to all sites */
   autoHebrew: boolean;
-  /** Igor 08.12: keep what was translated (Hebrew → English → Russian) per site, to fix sites later */
+  /** Igor 08.12: keep what was translated (Hebrew → English → Russian) per site, to fix sites later; off by default
+   *  (Igor 08.12: the public version keeps nothing unless the user turns it on) */
   journal: boolean;
 }
 // the button and auto translation are on only after access to all sites (P5)
-export const DEFAULT_SETTINGS: Settings = { selectionButton: false, heModel: 'tiny', autoHebrew: false, journal: true };
+export const DEFAULT_SETTINGS: Settings = { selectionButton: false, heModel: 'tiny', autoHebrew: false, journal: false };
 
 export async function getSettings(): Promise<Settings> {
   const { settings } = await chrome.storage.local.get('settings');
