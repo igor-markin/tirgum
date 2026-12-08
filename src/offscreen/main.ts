@@ -31,6 +31,10 @@ const ready = (async () => {
 
 /** Load the pairs into one engine, unless it already has the installed version. */
 async function ensureLoaded(m: ModelManager, e: Engine, pairs: string[]): Promise<boolean> {
+  // one Hebrew model per engine: switching starts the engine afresh, so the other model's memory
+  // goes back too (an engine with big grows to about 1.1 GB)
+  const switching = pairs.some((p) => p.startsWith('heen')) && Object.values(HE_PAIR).some((o) => !pairs.includes(o) && e.loaded.has(o));
+  if (switching || e.stale) e.restart();
   for (const pair of pairs) {
     const state = m.state().pairs.find((p) => p.pair === pair);
     if (!state?.installedVersion) return false;
@@ -40,10 +44,6 @@ async function ensureLoaded(m: ModelManager, e: Engine, pairs: string[]): Promis
     const bufs = Object.values(f.files) as ArrayBuffer[];
     await e.call({ type: 'load', pair, version: f.version, files: f.files as Record<string, ArrayBuffer>, config: f.config }, bufs);
     e.loaded.set(pair, f.version);
-  }
-  // one Hebrew model per engine: the other one is dropped (big takes about 240 MB in every engine)
-  for (const other of Object.values(HE_PAIR)) {
-    if (!pairs.includes(other) && pairs.some((p) => p.startsWith('heen')) && e.loaded.delete(other)) await e.call({ type: 'unload', pair: other });
   }
   return true;
 }
@@ -148,13 +148,14 @@ chrome.runtime.onMessage.addListener((msg: { target?: string; tabId?: number } &
       case 'models:get': return m.state();
       case 'models:download':
         for (const p of msg.pairs) void m.download(p).then(() => {
-          for (const e of pool.all()) e.loaded.delete(p); // reload a new version on next use
+          for (const e of pool.all()) if (e.loaded.has(p)) e.stale = true; // the new version on next use
         });
         return m.state();
       case 'models:cancel': m.cancel(msg.pair); return m.state();
       case 'models:remove':
         await m.remove(msg.pair);
-        for (const e of pool.all()) if (e.loaded.delete(msg.pair)) await e.call({ type: 'unload', pair: msg.pair });
+        // engines with it start afresh on their next job (restarting a busy one would lose its work)
+        for (const e of pool.all()) if (e.loaded.has(msg.pair)) e.stale = true;
         return m.state();
       case 'models:refresh': await m.refreshManifest(); return m.state();
       // test builds: speed and memory measurements
