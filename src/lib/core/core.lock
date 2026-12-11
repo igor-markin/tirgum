@@ -1,0 +1,4 @@
+# Copied by scripts/update-core.sh from igor-markin/tirgum-core. Do not edit the two files by hand.
+commit 50b6f3af1606433fbafd8c1a6f55ffbcfa65de602485a4686f396d1bc04c8a10
+d7b1e61e355f42333b0769a9080c631d7d007f3233c134878af590fa3d580eef  src/lib/core/tirgum-core.ts
+d091bfaa5641a2b57af3c4df79ac0930b74beb6a10d912edac8a995a3bba8b82  src/lib/core/terms.tsv
