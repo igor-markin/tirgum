@@ -389,6 +389,17 @@ test('government terms from the glossary (07.12, taasuka.gov.il)', async () => {
   expect(a.texts).toEqual(['Теудат зеут', 'Мобильный телефон']);
 });
 
+test('names of the shared dictionary go through the models as marks (T-605)', async () => {
+  const batch = (texts: string[], html: boolean) => sw.evaluate(({ texts, html }) =>
+    (globalThis as any).tirgumTest.offscreen({ type: 'page:batch', session: 'marks', tabId: 1, source: 'he', texts, html, visible: true }), { texts, html });
+  const r = await batch(['<b data-t="0">גדי איזנקוט</b> אמר אתמול שהוא נפגש עם פרידריך מרץ', 'שלחתי מכתב לפרידריך מרץ בשבוע שעבר'], true);
+  expect(r.ok).toBe(true);
+  expect(r.texts[0]).toMatch(/^<b data-t="0">Гади Айзенкот<\/b>/);
+  expect(r.texts[0]).toMatch(/Фридрих\S* Мерц/);
+  expect(r.texts[1]).toMatch(/Фридрих\S* Мерц/);
+  expect(r.texts.join(' ')).not.toMatch(/93\d\d/);
+});
+
 test('Bituah Leumi personal page: terms, colons on the right, e-mail and one link (08.12, ps.btl.gov.il)', async () => {
   const page = await openSite('btl-summary.html');
   await cmd(page, 'page:start');

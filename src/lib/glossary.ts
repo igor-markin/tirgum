@@ -15,22 +15,30 @@
 //   English words pass through untranslated («Скачать payslip», «Download payslip»), so most terms have none.
 // Russian put into Hebrew text, or empty placeholders, came out garbled (07.12), so neither is used.
 
-import { Index, normalize } from './core/tirgum-core';
+import { formAfter, Index, normalize } from './core/tirgum-core';
 import tsv from './core/terms.tsv?raw';
 
 const HEB = 'א-ת';
 const escRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\"]/g, '\\$&');
 
 /**
- * The shared dictionary, for the terms found inside a sentence: only the scopes this app uses there, `whole+hint`
- * and `inline-english`. The `inline-forced` terms (made for speech) are left out, or one of them would hide a hint
- * («האזור האישי» is a term of its own there).
+ * The shared dictionary, for the terms found inside a sentence. Two indexes of the same file:
+ * - the hints: scopes `whole+hint` and `inline-english` only (what 0.6.0 used);
+ * - with the forced terms: also the `inline-forced` terms of register `any` (names and the like), which go to the
+ *   models as a mark and become their Russian after the translation. The ones made for speech (register `speech`) are
+ *   left out: on a page they are everyday words («מרשם» is also "recipe"). A forced term takes part in the longest
+ *   match, so it can win over a hint, as the dictionary's rules say.
  */
-const INDEX = (() => {
-  const rows = tsv.split('\n');
-  const scope = rows[0].split('\t').indexOf('scope');
-  return new Index(rows.filter((r, i) => i === 0 || ['whole+hint', 'inline-english'].includes(r.split('\t')[scope])).join('\n'));
-})();
+const ROWS = tsv.split('\n');
+const COLS = ROWS[0].split('\t');
+const [I_SCOPE, I_REGISTER] = [COLS.indexOf('scope'), COLS.indexOf('register')];
+const indexOf = (forced: boolean) => new Index(ROWS.filter((r, i) => {
+  if (i === 0) return true;
+  const f = r.split('\t');
+  return f[I_SCOPE] === 'whole+hint' || f[I_SCOPE] === 'inline-english' || (forced && f[I_SCOPE] === 'inline-forced' && f[I_REGISTER] === 'any');
+}).join('\n'));
+const HINT_INDEX = indexOf(false);
+const FULL_INDEX = indexOf(true);
 
 // The terms that are a whole text (scopes `whole`, `whole+hint`) are read from the file here, not from the index: the index
 // leaves out a key with a dot or a bracket («ת.ז.»), and a text here may carry the article before the term («האזור אישי»).
@@ -92,25 +100,83 @@ export function termsAmongNumbers(text: string, html: boolean): string | null {
   return parts.map((part, i) => (i % 2 ? part : part.replace(ALL_RE, (_m, before: string, term: string) => before + WHOLE.get(term)!))).join('');
 }
 
+/** A term that went to the models as a mark: its Hebrew (to find it in the dictionary again), whether it stands in quotes. */
+export interface Mark { he: string; ru: string; quoted: boolean }
+
+const MARK_BASE = 9301;
+
 /**
- * Terms with a hint inside a sentence, replaced by English. In HTML only text between tags is
- * touched. A prefix letter stays, joined by a hyphen, as Hebrew writes it before Latin: ל-.
+ * What goes to the models in place of `text`: terms with a hint become English (a prefix letter stays, joined by a
+ * hyphen, as Hebrew writes it before Latin: ל-), and with `forced` the names of the dictionary become a number, the
+ * mark, that the models keep as it is; `restoreMarks` puts the Russian in its place afterwards. In HTML only text
+ * between tags is touched.
  */
-export function withHints(text: string, html: boolean): string {
+export function prepare(text: string, html: boolean, forced = true): { text: string; marks: Mark[] } {
+  const index = forced ? FULL_INDEX : HINT_INDEX;
+  const marks: Mark[] = [];
+  let seenText = false;
   const one = (s: string) => {
-    if (!/[\u0590-\u05FF]/.test(s)) return s;
+    if (!/[\u0590-\u05FF]/.test(s)) { seenText ||= /\S/.test(s); return s; }
     // the reader works on the text without Hebrew points, so its positions differ from ours when there are any
-    if (normalize(s).length !== s.length) return s;
+    if (normalize(s).length !== s.length) { seenText = true; return s; }
     let out = '';
     let at = 0;
-    for (const m of INDEX.plan(s, 'label').matches) {
-      if (!m.en || (m.scope !== 'whole+hint' && m.scope !== 'inline-english')) continue;
-      // a prefix letter stays, joined by a hyphen; the definite article is the English model's to add
-      const p = m.pre.replace(/ה$/, '');
-      out += s.slice(at, m.s - m.pre.length) + (p ? p + '-' : '') + m.en;
+    for (const m of index.plan(s, 'label').matches) {
+      const from = m.s - m.pre.length;
+      if (m.scope === 'inline-forced') {
+        // a prefix stays in front as its own word, except ה, which goes with the term (tirgum-core spec/PREFIX-MEASUREMENT.md)
+        const keep = m.pre.endsWith('ה') ? m.pre.slice(0, -1) : m.pre;
+        // a bare mark at the start of a sentence makes the model read the verb after it as a command: in quotes it stays
+        // in the past tense (tirgum-core measurement m7)
+        const initial = keep === '' && !seenText && !/\S/.test(s.slice(0, from));
+        marks.push({ he: m.he, ru: m.ru, quoted: initial });
+        const mark = String(MARK_BASE + marks.length - 1);
+        out += s.slice(at, from) + (keep ? keep + ' ' : '') + (initial ? `"${mark}"` : mark);
+      } else if (m.en && (m.scope === 'whole+hint' || m.scope === 'inline-english')) {
+        // the definite article is the English model's to add
+        const p = m.pre.replace(/ה$/, '');
+        out += s.slice(at, from) + (p ? p + '-' : '') + m.en;
+      } else continue;
       at = m.e;
     }
-    return out + s.slice(at);
+    out += s.slice(at);
+    seenText ||= /\S/.test(s);
+    return out;
   };
-  return html ? text.split(/(<[^>]*>)/).map((part, i) => (i % 2 ? part : one(part))).join('') : one(text);
+  const done = html ? text.split(/(<[^>]*>)/).map((part, i) => (i % 2 ? part : one(part))).join('') : one(text);
+  return { text: done, marks };
+}
+
+/** Terms with a hint inside a sentence, replaced by English (no marks). */
+export function withHints(text: string, html: boolean): string {
+  return prepare(text, html, false).text;
+}
+
+/**
+ * The translation with each mark as the Russian of its term, in the case the word before it asks for («от налоговой»);
+ * the quotes put round a mark go. Null when a mark is missing or there twice: the caller then translates the text again
+ * without marks.
+ */
+export function restoreMarks(out: string, marks: Mark[], html: boolean): string | null {
+  if (!marks.length) return out;
+  const parts = html ? out.split(/(<[^>]*>)/) : [out];
+  const number = new RegExp('(["«“„”])?(?<![0-9])(' + marks.map((_, i) => MARK_BASE + i).join('|') + ')(?![0-9])(["»”“„])?', 'g');
+  const seen = new Set<number>();
+  let plain = '';
+  let bad = false;
+  const res = parts.map((part, i) => {
+    if (html && i % 2) return part;
+    const back = part.replace(number, (_m, open: string | undefined, n: string, close: string | undefined, at: number) => {
+      const k = Number(n) - MARK_BASE;
+      if (seen.has(k)) { bad = true; return _m; }
+      seen.add(k);
+      const t = FULL_INDEX.termFor(marks[k].he, 'label');
+      const ru = t ? formAfter(t, plain + part.slice(0, at)) : marks[k].ru;
+      // quotes we put round a mark go; the page's own quotes stay
+      return (marks[k].quoted ? '' : (open ?? '')) + (html ? ru.replace(/&/g, '&amp;').replace(/</g, '&lt;') : ru) + (marks[k].quoted ? '' : (close ?? ''));
+    });
+    plain += back;
+    return back;
+  });
+  return bad || seen.size !== marks.length ? null : res.join('');
 }

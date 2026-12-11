@@ -9,7 +9,7 @@ in Russian are tuned to the sites they use. Licence: MPL-2.0.
 The glossary is not kept here: since 0.6.0 it is the dictionary shared with Tirgum for Android and Hebrew Live
 (`igor-markin/tirgum-core`), copied to `src/lib/core` by `scripts/update-core.sh <tirgum-core checkout>`;
 `scripts/check-core.sh` fails when the copy was edited by hand. To fix a term, fix it in tirgum-core.
-Only the menu-label terms and the English hints are read so far; the terms made for speech are not.
+The menu-label terms and the English hints are read, and so are the names (terms of scope `inline-forced`, register `any`): they go to the models as a number and become Russian after the translation, in the case the word before them asks for. The terms made for speech (register `speech`) are not read.
 
 ## Install (unpacked, for yourself)
 
