@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Tirgum",
   "description": "Перевод с иврита и английского на русский прямо на компьютере, без облака.",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "author": "Igor Markin",
   "homepage_url": "https://github.com/igor-markin/tirgum",
   "minimum_chrome_version": "116",

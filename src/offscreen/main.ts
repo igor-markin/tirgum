@@ -7,7 +7,7 @@
 
 import { BUNDLED_MANIFEST, MODELS_MANIFEST_URL, TEST_BUILD } from '../lib/config';
 import { detectScript, pairsFor, toPieces, type Source } from '../lib/lang';
-import { termsAmongNumbers, wholeTerm, withHints } from '../lib/glossary';
+import { prepare, restoreMarks, termsAmongNumbers, wholeTerm } from '../lib/glossary';
 import { nothingToTranslate, protect } from '../lib/keep';
 import type { BatchResult, Request, TranslateResult } from '../lib/messages';
 import { MAX_SELECTION } from '../lib/messages';
@@ -81,19 +81,32 @@ async function translate(m: ModelManager, q: Extract<Request, { type: 'translate
     // all pieces in one batch; wrapped lines are joined first (see toPieces)
     const alone = source === 'he' ? wholeTerm(clean) : null;
     if (alone) return { ok: true, text: alone, source };
-    const paras = toPieces(source === 'he' ? withHints(clean, false) : clean);
     const steps = !!q.journal && source === 'he';
-    const r = await onEngine(m, source, PRIORITY.selection, undefined,
-      (e) => e.call({ type: 'translate', source, texts: paras.flat(), html: false, steps }) as Promise<Translated>);
-    const out = r.texts;
-    let at = 0;
-    if (q.journal) {
-      journal(q.url, paras.flat().map((src, i) => ({
-        source, kind: 'selection' as const, html: false, src, ru: out[i],
-        ...(source === 'he' ? { en: r.en?.[i] } : {}),
-      })));
+    // the names of the dictionary go to the models as marks; one lost on the way: the text is translated again without them
+    const run = (pieces: string[][]) => onEngine(m, source, PRIORITY.selection, undefined,
+      (e) => e.call({ type: 'translate', source, texts: pieces.flat(), html: false, steps }) as Promise<Translated>);
+    const join = (pieces: string[][], out: string[]) => { let at = 0; return pieces.map((p) => p.map(() => out[at++]).join('\n')).join('\n\n'); };
+    let prep = source === 'he' ? prepare(clean, false) : { text: clean, marks: [] };
+    let paras = toPieces(prep.text);
+    let r = await run(paras);
+    let text = restoreMarks(join(paras, r.texts), prep.marks, false);
+    if (text === null) {
+      prep = prepare(clean, false, false);
+      paras = toPieces(prep.text);
+      r = await run(paras);
+      text = join(paras, r.texts);
     }
-    return { ok: true, text: paras.map((p) => p.map(() => out[at++]).join('\n')).join('\n\n'), source };
+    const out = r.texts;
+    if (q.journal) {
+      // with marks the Russian is whole only after the pieces are joined: one entry for the selection
+      journal(q.url, prep.marks.length
+        ? [{ source, kind: 'selection' as const, html: false, src: clean, ru: text, en: r.en?.join('\n') }]
+        : paras.flat().map((src, i) => ({
+          source, kind: 'selection' as const, html: false, src, ru: out[i],
+          ...(source === 'he' ? { en: r.en?.[i] } : {}),
+        })));
+    }
+    return { ok: true, text, source };
   } catch (e) {
     const f = failure(e);
     return f.error === 'cancelled' ? { ok: false, error: 'engine' } : f;
@@ -107,20 +120,29 @@ async function batch(m: ModelManager, q: Extract<Request, { type: 'page:batch' }
     // and a text with no words (an e-mail address, a number) stays as it is
     const whole = q.texts.map((t) => (q.source !== 'he' ? null : wholeTerm(t) ?? termsAmongNumbers(t, q.html) ?? (q.html && nothingToTranslate(t) ? t : null)));
     const kept = q.texts.filter((_, i) => whole[i] === null).map((t) => (q.html ? protect(t) : { html: t, restore: (o: string) => o }));
-    const rest = kept.map((k) => (q.source === 'he' ? withHints(k.html, q.html) : k.html));
+    const prepared = kept.map((k) => (q.source === 'he' ? prepare(k.html, q.html) : { text: k.html, marks: [] }));
     const steps = !!q.journal && q.source === 'he';
-    const r: Translated = rest.length ? await onEngine(m, q.source, q.visible ? PRIORITY.visible : PRIORITY.rest, owner,
-      (e) => e.call({ type: 'translate', source: q.source, texts: rest, html: q.html, steps }) as Promise<Translated>) : { texts: [] };
-    const out = r.texts;
+    const run = (texts: string[]) => onEngine(m, q.source, q.visible ? PRIORITY.visible : PRIORITY.rest, owner,
+      (e) => e.call({ type: 'translate', source: q.source, texts, html: q.html, steps }) as Promise<Translated>);
+    const r: Translated = prepared.length ? await run(prepared.map((p) => p.text)) : { texts: [] };
+    const out = [...r.texts];
+    const en = r.en ? [...r.en] : undefined;
+    // the names of the dictionary go to the models as marks; a text that lost one is translated again without them
+    const back = out.map((o, i) => restoreMarks(o, prepared[i].marks, q.html));
+    const lost = back.flatMap((b, i) => (b === null ? [i] : []));
+    if (lost.length) {
+      const again = await run(lost.map((i) => prepare(kept[i].html, q.html, false).text));
+      lost.forEach((i, k) => { back[i] = again.texts[k]; if (en && again.en) en[i] = again.en[k]; });
+    }
     let at = 0;
-    const texts = whole.map((w) => w ?? (at++, kept[at - 1].restore(out[at - 1])));
+    const texts = whole.map((w) => w ?? (at++, kept[at - 1].restore(back[at - 1]!)));
     if (q.journal) {
       // what went to the engine, before the glossary hints, and what the page got back
       const sent = q.texts.filter((_, i) => whole[i] === null);
       const got = texts.filter((_, i) => whole[i] === null);
       journal(q.url, sent.map((src, i) => ({
         source: q.source, kind: q.html ? 'page' as const : 'attr' as const, html: q.html, src, ru: got[i],
-        ...(q.source === 'he' ? { en: r.en ? kept[i].restore(r.en[i]) : undefined } : {}),
+        ...(q.source === 'he' ? { en: en ? kept[i].restore(en[i]) : undefined } : {}),
       })));
     }
     return { ok: true, texts };
