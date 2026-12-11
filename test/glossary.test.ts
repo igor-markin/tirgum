@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { GLOSSARY, termsAmongNumbers, wholeTerm, withHints } from '../src/lib/glossary';
+import { readFileSync } from 'node:fs';
+import { termsAmongNumbers, wholeTerm, withHints } from '../src/lib/glossary';
 
 describe('glossary of government terms', () => {
   it('a term alone gets the Russian from the list', () => {
@@ -30,11 +31,33 @@ describe('glossary of government terms', () => {
     expect(withHints('<a data-t="0" title="אזור אישי">כניסה לאזור האישי</a>', true)).toBe('<a data-t="0" title="אזור אישי">כניסה ל-personal account</a>');
   });
 
-  it('every term has Hebrew forms and Russian', () => {
-    for (const t of GLOSSARY) {
-      expect(t.he.length).toBeGreaterThan(0);
-      expect(t.ru).toMatch(/[а-яё]/i);
-      for (const h of t.he) expect(h).toMatch(/^[א-ת]/);
+  it('the terms are the shared dictionary (tirgum-core), not a list of our own', () => {
+    // «Налоговые баллы» and «Расчётный листок» are the dictionary's choice (tirgum-core dict/DECISIONS.md)
+    expect(wholeTerm('נקודות זיכוי')).toBe('Налоговые баллы (некудот зикуй)');
+    expect(wholeTerm('תלוש משכורת')).toBe('Расчётный листок');
+    expect(wholeTerm('רשות האוכלוסין')).toBe('Управление населения и иммиграции');
+    // a key with a dot or a bracket, which the matcher of the dictionary leaves out, still works
+    expect(wholeTerm('ת.ז.')).toBe('Теудат зеут');
+    expect(wholeTerm('מספר ת.ז.:')).toBe('Номер теудат зеут:');
+    expect(wholeTerm('צפייה בפרטי דוח (כולל תמונות)')).toBe('Просмотр штрафа (с фотографиями)');
+  });
+
+  it('the article before a term alone is allowed', () => {
+    expect(wholeTerm('הביטוח הלאומי')).toBeNull();
+    expect(wholeTerm('הארנונה')).toBe('Арнона');
+    expect(wholeTerm('האזור אישי')).toBe('Личный кабинет');
+  });
+
+  it('a term the dictionary has only for speech is not used here', () => {
+    expect(withHints('האזור האישי בשירות התעסוקה', false)).toBe('personal account ב-Employment Service');
+    expect(withHints('מרשם רופא', false)).toBe('מרשם רופא');
+  });
+
+  it('every row of the dictionary read here has Russian and Hebrew', () => {
+    const rows = readFileSync(new URL('../src/lib/core/terms.tsv', import.meta.url), 'utf8').split('\n').slice(1).filter(Boolean).map((l) => l.split('\t'));
+    for (const r of rows) {
+      expect(r[0]).toMatch(/^[א-ת]/);
+      expect(r[1] || r[2]).toBeTruthy();
     }
   });
 });

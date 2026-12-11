@@ -6,6 +6,11 @@ that Firefox ships. No cloud, no telemetry. Its interface is in Russian, for the
 Israel it is made for; a glossary of Israeli government terms and a fit for menus that grow longer
 in Russian are tuned to the sites they use. Licence: MPL-2.0.
 
+The glossary is not kept here: since 0.6.0 it is the dictionary shared with Tirgum for Android and Hebrew Live
+(`igor-markin/tirgum-core`), copied to `src/lib/core` by `scripts/update-core.sh <tirgum-core checkout>`;
+`scripts/check-core.sh` fails when the copy was edited by hand. To fix a term, fix it in tirgum-core.
+Only the menu-label terms and the English hints are read so far; the terms made for speech are not.
+
 ## Install (unpacked, for yourself)
 
 ```
