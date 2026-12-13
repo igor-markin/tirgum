@@ -6,7 +6,7 @@
 // worker sleeps. It answers only messages the background addresses to it.
 
 import { BUNDLED_MANIFEST, MODELS_MANIFEST_URL, TEST_BUILD } from '../lib/config';
-import { detectScript, pairsFor, toPieces, type Source } from '../lib/lang';
+import { decodeEntities, detectScript, pairsFor, stripPoints, toPieces, type Source } from '../lib/lang';
 import { prepare, restoreMarks, termsAmongNumbers, wholeTerm } from '../lib/glossary';
 import { nothingToTranslate, protect } from '../lib/keep';
 import type { BatchResult, Request, TranslateResult } from '../lib/messages';
@@ -73,7 +73,7 @@ function journal(url: string | undefined, entries: Omit<NewEntry, 'site' | 'page
 /** F11, F12: a selection, as plain text. */
 async function translate(m: ModelManager, q: Extract<Request, { type: 'translate' }>): Promise<TranslateResult> {
   const { text } = q;
-  const clean = text.trim();
+  const clean = stripPoints(text.trim());
   if (clean.length > MAX_SELECTION) return { ok: false, error: 'too-long' };
   const source = detectScript(clean);
   if (source !== 'he' && source !== 'en') return { ok: false, error: 'unsupported' };
@@ -118,8 +118,10 @@ async function batch(m: ModelManager, q: Extract<Request, { type: 'page:batch' }
   try {
     // the glossary first (Hebrew only): a term alone needs no engine, a term in a sentence gets a hint
     // and a text with no words (an e-mail address, a number) stays as it is
-    const whole = q.texts.map((t) => (q.source !== 'he' ? null : wholeTerm(t) ?? termsAmongNumbers(t, q.html) ?? (q.html && nothingToTranslate(t) ? t : null)));
-    const kept = q.texts.filter((_, i) => whole[i] === null).map((t) => (q.html ? protect(t) : { html: t, restore: (o: string) => o }));
+    // what the models read: attribute values without «&quot;», Hebrew without points (see lang.ts)
+    const input = q.texts.map((t) => { const x = q.html ? t : decodeEntities(t); return q.source === 'he' ? stripPoints(x) : x; });
+    const whole = input.map((t) => (q.source !== 'he' ? null : wholeTerm(t) ?? termsAmongNumbers(t, q.html) ?? (q.html && nothingToTranslate(t) ? t : null)));
+    const kept = input.filter((_, i) => whole[i] === null).map((t) => (q.html ? protect(t) : { html: t, restore: (o: string) => o }));
     const prepared = kept.map((k) => (q.source === 'he' ? prepare(k.html, q.html) : { text: k.html, marks: [] }));
     const steps = !!q.journal && q.source === 'he';
     const run = (texts: string[]) => onEngine(m, q.source, q.visible ? PRIORITY.visible : PRIORITY.rest, owner,
