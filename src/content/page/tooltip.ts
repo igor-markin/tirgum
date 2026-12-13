@@ -37,7 +37,8 @@ export class Tooltip {
 
   private onMove(e: MouseEvent): void {
     clearTimeout(this.timer);
-    const el = e.target as Element | null;
+    // inside a web component the event reaches the document retargeted to its host: take the real target
+    const el = (e.composedPath()[0] ?? e.target) as Element | null;
     if (!el || el.nodeType !== 1) return this.hide();
     if (this.tip && this.inside(e)) return;
     this.hide();

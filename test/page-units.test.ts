@@ -8,7 +8,7 @@
 // @vitest-environment happy-dom
 
 import { describe, expect, it } from 'vitest';
-import { collectAttrs, collectUnits, contentText, toHtml } from '../src/content/page/units';
+import { collectAttrs, collectUnits, contentText, parentOrHost, shadowRoots, toHtml } from '../src/content/page/units';
 import { buildNodes, remember, replaceRun, restore, runEnd, type Journal } from '../src/content/page/apply';
 
 function body(html: string): HTMLElement {
@@ -175,5 +175,33 @@ describe('buttons and text from CSS (Bituah Leumi, 07.12)', () => {
     expect(contentText('none')).toBeNull();
     expect(contentText('counter(item) ". "')).toBeNull();
     expect(contentText('attr(title)')).toBeNull();
+  });
+});
+
+describe('web components (shadow DOM, morning tax-authority 13.12)', () => {
+  function app(): HTMLElement {
+    const root = body('<p>שלום</p><tax-app><span slot="x">תווית</span></tax-app>');
+    const host = root.querySelector('tax-app')!;
+    const sr = host.attachShadow({ mode: 'open' });
+    sr.innerHTML = '<style>.a{color:red}</style><h1>רשות המסים</h1><div><p>הרשאה <b>פעילה</b></p><button title="חידוש">חידוש הרשאה</button></div><inner-card></inner-card>';
+    sr.querySelector('inner-card')!.attachShadow({ mode: 'open' }).innerHTML = '<p>ביטול ההרשאה</p>';
+    return root;
+  }
+
+  it('finds the text a web component draws in its shadow root, nested ones too', () => {
+    const texts = collectUnits(app()).map((u) => toHtml(u.nodes).text);
+    expect(texts).toEqual(expect.arrayContaining(['שלום', 'רשות המסים', 'הרשאה פעילה', 'חידוש הרשאה', 'ביטול ההרשאה', 'תווית']));
+    expect(texts.some((t) => t.includes('color'))).toBe(false); // the shadow style is not text
+  });
+
+  it('finds attributes and shadow roots inside web components', () => {
+    const root = app();
+    expect(collectAttrs(root).map((a) => a.el.getAttribute(a.attr))).toEqual(['חידוש']);
+    expect(shadowRoots(root)).toHaveLength(2);
+  });
+
+  it('climbs from the top of a shadow tree to its host', () => {
+    const host = app().querySelector('tax-app')!;
+    expect(parentOrHost(host.shadowRoot!.querySelector('h1')!)).toBe(host);
   });
 });

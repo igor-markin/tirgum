@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<meta charset="utf-8">
+<title>רשות המסים</title>
+<link rel="icon" href="data:,">
+<!-- Like morning (app.greeninvoice.co.il/tax-authority, 13.12): a banner in the page, the rest
+     drawn by a web component in its shadow root, a nested component, one with a closed root, and
+     one whose content comes later. -->
+<body style="font-size:20px;padding:40px">
+<p id="banner">התחברו לעוזר הבינה המלאכותית שלכם</p>
+<tax-app id="app"></tax-app>
+<closed-card id="closed"></closed-card>
+<late-card id="late"></late-card>
+<script>
+  const app = document.getElementById('app').attachShadow({ mode: 'open' });
+  app.innerHTML = '<style>.tag::after{content:"הרשאה פעילה"}</style><h1 id="title">רשות המסים</h1>'
+    + '<p id="intro">רשימת ההרשאות שלך לרשות המסים.</p><button id="renew" title="חידוש ההרשאה">חידוש הרשאה</button><span class="tag" id="tag"></span><inner-card id="inner"></inner-card>';
+  app.getElementById('inner').attachShadow({ mode: 'open' }).innerHTML = '<p id="cancel">ביטול ההרשאה</p>';
+  const closed = document.getElementById('closed').attachShadow({ mode: 'closed' });
+  closed.innerHTML = '<p>תשובות לשאלות נפוצות</p>';
+  window.__closedText = () => closed.textContent;
+  // the micro app renders after a while, as a Vue app does after its data comes
+  setTimeout(() => { app.append(Object.assign(document.createElement('p'), { id: 'later', textContent: 'ההרשאה תפוג בקרוב' })); }, 1500);
+  // a component whose script loads late: the shadow root itself comes after the page is translated
+  window.__attachLate = () => {
+    document.getElementById('late').attachShadow({ mode: 'open' }).innerHTML = '<p id="late-p">כדאי לחדש את ההרשאה בהקדם</p>';
+  };
+</script>
+</body>
+</html>

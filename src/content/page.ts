@@ -8,7 +8,7 @@
 // (mode "replace", original on hover) or under each block (mode "bilingual").
 
 import { buildNodes, remember, replaceRun, restore, runEnd, type Journal } from './page/apply';
-import { collectAttrs, collectPseudo, collectUnits, excluded, OWN, toHtml, type Unit } from './page/units';
+import { collectAttrs, collectPseudo, collectUnits, allElements, excluded, OWN, parentOrHost, shadowOf, shadowRoots, toHtml, type Unit } from './page/units';
 import { russianFont } from './page/font';
 import { boxesAbove, fit, forgetSizes, overflowOf, russianTextElements } from './page/fit';
 import { Tooltip } from './page/tooltip';
@@ -58,7 +58,13 @@ class PageTranslator {
   private pseudoIds = new WeakMap<Element, number>();
   private pseudoEls = new Set<Element>();
   private pseudoNext = 0;
-  private pseudoStyle: HTMLStyleElement | null = null;
+  /** one style element for each tree: a rule in the document does not reach into a shadow root */
+  private pseudoStyles = new Map<Document | ShadowRoot, HTMLStyleElement>();
+  /** shadow roots the MutationObserver follows: one on the body does not see into them */
+  private observed = new WeakSet<ShadowRoot>();
+  /** web components found with no shadow root yet: it may come when their script loads */
+  private hosts = new Set<Element>();
+  private hostTimer = 0;
   /** P3: translations of this tab, in memory only */
   private cache = new Map<string, string>();
   private inFlight = 0;
@@ -88,7 +94,7 @@ class PageTranslator {
    * answers nothing (very short pages), the script of the letters decides.
    */
   async detect(): Promise<Source | 'ru' | 'other'> {
-    const sample = (document.body?.innerText ?? '').replace(/\s+/g, ' ').slice(0, 20000);
+    const sample = ((document.body?.innerText ?? '') + ' ' + shadowText()).replace(/\s+/g, ' ').slice(0, 20000);
     const byScript = detectScript(sample);
     try {
       const { languages } = await chrome.i18n.detectLanguage(sample);
@@ -144,7 +150,44 @@ class PageTranslator {
     this.io = new IntersectionObserver((entries) => this.onVisible(entries), { rootMargin: '50% 0px' });
     this.mo = new MutationObserver((records) => this.onMutations(records));
     this.mo.observe(document.body, { childList: true, subtree: true, characterData: true });
+    this.observed = new WeakSet();
+    if (document.body) this.observeShadows(document.body);
     for (const it of this.items) this.io.observe(it.unit.parent);
+    this.hostTimer = setInterval(() => this.checkHosts(), HOST_CHECK_MS) as unknown as number;
+  }
+
+  /** Follow changes inside the shadow roots under root, each once. */
+  private observeShadows(root: Element): void {
+    if (!this.mo) return;
+    for (const sr of shadowRoots(root)) {
+      if (this.observed.has(sr)) continue;
+      this.observed.add(sr);
+      this.mo.observe(sr, { childList: true, subtree: true, characterData: true });
+    }
+    for (const el of allElements(root)) {
+      if (el.tagName.includes('-') && !OWN.test(el.tagName) && !shadowOf(el)) this.hosts.add(el);
+    }
+  }
+
+  /**
+   * A web component whose script loads later gets its shadow root without any change the
+   * MutationObserver sees in the page: look at those hosts now and then and take in what came.
+   */
+  private checkHosts(): void {
+    if (this.state !== 'translating' && this.state !== 'done') return;
+    let added = false;
+    for (const el of [...this.hosts]) {
+      if (!el.isConnected) { this.hosts.delete(el); continue; }
+      if (!shadowOf(el)) continue;
+      this.hosts.delete(el);
+      const before = this.items.length + this.attrs.length;
+      this.add(el);
+      added ||= this.items.length + this.attrs.length !== before;
+    }
+    if (added) {
+      if (this.state === 'done') this.state = 'translating';
+      this.pump();
+    }
   }
 
   /** Stop (F10): nothing new is sent; what is translated stays. */
@@ -198,6 +241,7 @@ class PageTranslator {
     this.io?.disconnect();
     this.mo?.disconnect();
     this.io = this.mo = null;
+    clearInterval(this.hostTimer);
   }
 
   private undoAll(): void {
@@ -216,12 +260,13 @@ class PageTranslator {
     for (const el of this.pseudoEls) el.removeAttribute('data-tirgum-p');
     this.pseudoEls.clear();
     this.pseudoRules.clear();
-    this.pseudoStyle?.remove();
-    this.pseudoStyle = null;
+    for (const st of this.pseudoStyles.values()) st.remove();
+    this.pseudoStyles.clear();
   }
 
   /** Units and attributes under an element, new ones only. */
   private add(root: Element): void {
+    this.observeShadows(root);
     for (const unit of collectUnits(root)) {
       if (this.byParent.get(unit.parent)?.some((i) => i.unit.nodes[0] === unit.nodes[0])) continue;
       const { html, refs, text } = toHtml(unit.nodes);
@@ -269,6 +314,11 @@ class PageTranslator {
     if (this.applying || this.state !== 'translating' && this.state !== 'done') return;
     const roots = new Set<Element>();
     for (const r of records) {
+      // a change right under a shadow root: its new elements are roots of their own
+      if (r.target instanceof ShadowRoot) {
+        for (const n of Array.from(r.addedNodes)) if (n.nodeType === 1 && !OWN.test((n as Element).tagName)) roots.add(n as Element);
+        continue;
+      }
       const target = r.target.nodeType === 1 ? (r.target as Element) : r.target.parentElement;
       if (!target || target.closest('tirgum-tr, tirgum-tip, tirgum-translate')) continue;
       if (r.type === 'childList') {
@@ -522,16 +572,23 @@ class PageTranslator {
       `[data-tirgum-p="${id}"]${a.attr}{content:${css(value)} !important;${font ? `font-family:${font} !important;` : ''}}`);
     a.el.setAttribute('data-tirgum-p', String(id));
     this.pseudoEls.add(a.el);
-    if (!this.pseudoStyle?.isConnected) {
-      this.pseudoStyle = document.createElement('style');
-      (document.head ?? document.documentElement).append(this.pseudoStyle);
+    // the rule goes into the element's own tree: a rule in the document does not reach a shadow root
+    const tree = a.el.getRootNode() instanceof ShadowRoot ? (a.el.getRootNode() as ShadowRoot) : document;
+    let style = this.pseudoStyles.get(tree);
+    if (!style?.isConnected) {
+      style = document.createElement('style');
+      style.setAttribute('data-tirgum', '');
+      if (tree instanceof ShadowRoot) tree.append(style); else (document.head ?? document.documentElement).append(style);
+      this.pseudoStyles.set(tree, style);
     }
-    this.pseudoStyle.textContent = [...this.pseudoRules.values()].join('\n');
+    const mine = [...this.pseudoEls].filter((e) => (e.getRootNode() instanceof ShadowRoot ? e.getRootNode() : document) === tree)
+      .map((e) => String(this.pseudoIds.get(e)));
+    style.textContent = [...this.pseudoRules].filter(([k]) => mine.some((id) => k.startsWith(id + '::'))).map(([, v]) => v).join('\n');
   }
 
   /** F5: the original text of the translated unit under the pointer. */
   private originalOf(el: Element): { text: string; source: Source } | null {
-    for (let e: Element | null = el; e && e !== document.body; e = e.parentElement) {
+    for (let e: Element | null = el; e && e !== document.body; e = parentOrHost(e)) {
       const items = this.byParent.get(e)?.filter((i) => i.state === 'done');
       if (items?.length) return { text: items.map((i) => i.text).join(' '), source: items[0].source };
     }
@@ -547,6 +604,25 @@ class PageTranslator {
 function addStyle(el: HTMLElement, decl: string): void {
   const old = (el.getAttribute('style') ?? '').trim();
   el.setAttribute('style', old ? `${old.replace(/;?$/, ';')} ${decl}` : decl);
+}
+
+/** How often hosts of web components are looked at for a shadow root that came later. */
+const HOST_CHECK_MS = 1500;
+
+/** Text drawn in shadow roots (web components): document.body.innerText leaves it out. */
+function shadowText(): string {
+  if (!document.body) return '';
+  let out = '';
+  for (const sr of shadowRoots(document.body)) {
+    const walker = document.createTreeWalker(sr, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n && out.length < 20000; n = walker.nextNode()) {
+      const p = n.parentElement;
+      if (p && /^(STYLE|SCRIPT|NOSCRIPT|TEMPLATE)$/.test(p.tagName)) continue;
+      out += ' ' + n.nodeValue;
+    }
+    if (out.length >= 20000) break;
+  }
+  return out;
 }
 
 const ACCENT_INK = 'oklch(43% 0.2 262)';
@@ -579,7 +655,7 @@ function badge(): HTMLElement {
 }
 
 function insideExcluded(el: Element): boolean {
-  for (let e: Element | null = el; e; e = e.parentElement) if (excluded(e)) return true;
+  for (let e: Element | null = el; e; e = parentOrHost(e)) if (excluded(e)) return true;
   return false;
 }
 
