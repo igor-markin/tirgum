@@ -42,6 +42,51 @@ export function excluded(el: Element): boolean {
   return false;
 }
 
+/**
+ * The shadow root of a web component, open or closed: there the page draws its own text, out of
+ * reach of querySelector and of a MutationObserver on the body (morning / greeninvoice
+ * tax-authority, a Vue micro app in a shadow root, 13.12). chrome.dom reaches closed roots too.
+ */
+export function shadowOf(el: Element): ShadowRoot | null {
+  const dom = (globalThis as { chrome?: { dom?: { openOrClosedShadowRoot?: (e: HTMLElement) => ShadowRoot | null } } }).chrome?.dom;
+  try {
+    const r = dom?.openOrClosedShadowRoot && el instanceof HTMLElement ? dom.openOrClosedShadowRoot(el) : el.shadowRoot;
+    return r ?? el.shadowRoot ?? null;
+  } catch {
+    return el.shadowRoot ?? null;
+  }
+}
+
+/** Every element under root (root included), shadow trees of web components included. */
+export function allElements(root: Element): Element[] {
+  const out: Element[] = [];
+  const visit = (el: Element) => {
+    out.push(el);
+    const sr = OWN.test(el.tagName) ? null : shadowOf(el);
+    if (sr) for (const c of Array.from(sr.children)) visit(c);
+    for (const c of Array.from(el.children)) visit(c);
+  };
+  visit(root);
+  return out;
+}
+
+/** The shadow roots under root (root's own included), nested ones too. */
+export function shadowRoots(root: Element): ShadowRoot[] {
+  const out: ShadowRoot[] = [];
+  for (const el of allElements(root)) {
+    const sr = OWN.test(el.tagName) ? null : shadowOf(el);
+    if (sr) out.push(sr);
+  }
+  return out;
+}
+
+/** The parent element, or the host when el is at the top of a shadow tree. */
+export function parentOrHost(el: Element): Element | null {
+  if (el.parentElement) return el.parentElement;
+  const root = el.getRootNode();
+  return root instanceof ShadowRoot ? root.host : null;
+}
+
 /** The page's CSS makes the element a box of its own: display block, flex, grid, or an item of a flex or grid row. */
 function laidOutAsBlock(el: Element): boolean {
   if (typeof getComputedStyle !== 'function' || !el.isConnected) return false;
@@ -94,6 +139,9 @@ export function collectUnits(root: Element): Unit[] {
   const out: Unit[] = [];
   const walk = (el: Element) => {
     if (excluded(el)) return;
+    // a web component: what it draws is in its shadow root; its own children show through slots
+    const sr = shadowOf(el);
+    if (sr) for (const c of Array.from(sr.children)) walk(c);
     const kids = Array.from(el.childNodes);
     // a button is opaque inside its unit, but its own label is translated as a unit of its own
     const buttons: Element[] = [];
@@ -129,7 +177,7 @@ export function collectUnits(root: Element): Unit[] {
 /** Elements under root (root included) with a translatable attribute (F9). */
 export function collectAttrs(root: Element): { el: Element; attr: string }[] {
   const out: { el: Element; attr: string }[] = [];
-  const all = [root, ...Array.from(root.querySelectorAll('[title],[alt],[placeholder],[aria-label]'))];
+  const all = allElements(root).filter((el) => TEXT_ATTRS.some((a) => el.hasAttribute(a)));
   for (const el of all) {
     if (OWN.test(el.tagName) || el.closest('[translate="no"],.notranslate')) continue;
     for (const attr of TEXT_ATTRS) {
@@ -150,8 +198,7 @@ export function contentText(value: string): string | null {
 /** Elements under root (root included) whose ::before or ::after shows text from CSS. */
 export function collectPseudo(root: Element): { el: Element; attr: '::before' | '::after'; value: string }[] {
   const out: { el: Element; attr: '::before' | '::after'; value: string }[] = [];
-  const all = [root, ...Array.from(root.querySelectorAll('*'))];
-  for (const el of all) {
+  for (const el of allElements(root)) {
     if (excluded(el) || el.closest('[translate="no"],.notranslate,' + SKIP_SELECTOR)) continue;
     for (const attr of ['::before', '::after'] as const) {
       const v = contentText(getComputedStyle(el, attr).content);

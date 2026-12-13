@@ -178,6 +178,32 @@ test('new blocks are translated by themselves (F4)', async () => {
   await page.close();
 });
 
+test('text inside web components (shadow DOM) is translated, and the original comes back (morning tax-authority, 13.12)', async () => {
+  const page = await openSite('shadow.html');
+  const shadow = (id: string) => page.evaluate((id) => {
+    const app = document.getElementById('app')!.shadowRoot!;
+    const el = app.getElementById(id) ?? app.getElementById('inner')!.shadowRoot!.getElementById(id) ?? document.getElementById('late')!.shadowRoot?.getElementById(id);
+    return el ? (el as HTMLElement).innerText : '';
+  }, id);
+  const pseudo = () => page.evaluate(() => getComputedStyle(document.getElementById('app')!.shadowRoot!.getElementById('tag')!, '::after').content);
+  await cmd(page, 'page:start');
+  await translated(page).toBe('done');
+  for (const id of ['title', 'intro', 'renew', 'cancel']) expect(await shadow(id)).toMatch(CYRILLIC);
+  expect(await page.locator('#banner').innerText()).toMatch(CYRILLIC);
+  expect(await page.evaluate(() => (globalThis as any).__closedText())).toMatch(CYRILLIC);
+  await expect.poll(() => shadow('later'), { timeout: 60_000 }).toMatch(CYRILLIC);
+  await expect.poll(pseudo, { timeout: 60_000 }).toMatch(CYRILLIC);
+  expect(await page.evaluate(() => document.getElementById('app')!.shadowRoot!.getElementById('renew')!.title)).toMatch(CYRILLIC);
+  await page.evaluate(() => (globalThis as any).__attachLate());
+  await expect.poll(() => shadow('late-p'), { timeout: 60_000 }).toMatch(CYRILLIC);
+  await shot(page, '24-shadow');
+  await cmd(page, 'page:restore');
+  expect(await shadow('title')).toBe('רשות המסים');
+  expect(await shadow('cancel')).toBe('ביטול ההרשאה');
+  expect(await pseudo()).toBe('"הרשאה פעילה"');
+  await page.close();
+});
+
 test('Stop ends the translation and keeps what is done (F10)', async () => {
   const page = await openSite('news-he.html');
   // stop once the first blocks are with the engines, whatever the speed of the machine
