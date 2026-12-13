@@ -121,7 +121,7 @@ export function prepare(text: string, html: boolean, forced = true): { text: str
     if (normalize(s).length !== s.length) { seenText = true; return s; }
     let out = '';
     let at = 0;
-    for (const m of index.plan(s, 'label').matches) {
+    for (const m of withForeign(s, index.plan(s, 'label').matches, forced)) {
       const from = m.s - m.pre.length;
       if (m.scope === 'inline-forced') {
         // a prefix stays in front as its own word, except ה, which goes with the term (tirgum-core spec/PREFIX-MEASUREMENT.md)
@@ -147,6 +147,28 @@ export function prepare(text: string, html: boolean, forced = true): { text: str
   return { text: done, marks };
 }
 
+type Match = ReturnType<Index['plan']>['matches'][number];
+
+/**
+ * Latin and Cyrillic words inside Hebrew go to the models as marks too, and come back as they were: as words the models
+ * translated them, «Morning» → «Утренняя», «Tomorrowland» → «Завтрака», «Bambu Lab» → «Бамбу Лаборатория», and a Russian
+ * label part (Google's «Поделиться объектом "…"») → «Пор, собитк» (journal of 13.12.2026). Runs that overlap a term of the
+ * dictionary are left to it.
+ */
+function withForeign(s: string, matches: Match[], forced: boolean): Match[] {
+  if (!forced) return matches;
+  const extra: Match[] = [];
+  for (const f of s.matchAll(FOREIGN)) {
+    const start = f.index!, end = start + f[0].length;
+    if (matches.some((m) => m.s - m.pre.length < end && start < m.e)) continue;
+    extra.push({ s: start, e: end, pre: '', he: f[0], ru: f[0], en: '', scope: 'inline-forced' } as Match);
+  }
+  return [...matches, ...extra].sort((x, y) => x.s - y.s);
+}
+
+/** A run of Latin or of Cyrillic words (with digits, dots, hyphens and the like inside); a lone letter is not one. */
+const FOREIGN = /(?<![\p{L}\p{N}@./:_-])(?:[A-Za-z][A-Za-z0-9&+'’._-]*[A-Za-z0-9]|[\u0400-\u04FF][\u0400-\u04FF0-9'’._-]*[\u0400-\u04FF0-9])(?:[ \u00a0]+(?:[A-Za-z0-9][A-Za-z0-9&+'’._-]*|[\u0400-\u04FF0-9][\u0400-\u04FF0-9'’._-]*))*(?![\p{L}\p{N}@])/gu;
+
 /** Terms with a hint inside a sentence, replaced by English (no marks). */
 export function withHints(text: string, html: boolean): string {
   return prepare(text, html, false).text;
@@ -160,7 +182,9 @@ export function withHints(text: string, html: boolean): string {
 export function restoreMarks(out: string, marks: Mark[], html: boolean): string | null {
   if (!marks.length) return out;
   const parts = html ? out.split(/(<[^>]*>)/) : [out];
-  const number = new RegExp('(["«“„”])?(?<![0-9])(' + marks.map((_, i) => MARK_BASE + i).join('|') + ')(?![0-9])(["»”“„])?', 'g');
+  // «в 9301 году»: the second model reads a mark after «в» as a year; a term is never one, so the word goes (journal of
+  // Tirgum 1.0.12, «в Тель-Авиве году»)
+  const number = new RegExp('(["«“„”])?(?<![0-9])(' + marks.map((_, i) => MARK_BASE + i).join('|') + ')(?![0-9])(["»”“„])?(?: (?:году|года|г\\.)(?![\\p{L}\\p{N}]))?', 'gu');
   const seen = new Set<number>();
   let plain = '';
   let bad = false;

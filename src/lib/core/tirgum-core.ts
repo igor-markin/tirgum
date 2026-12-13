@@ -184,34 +184,71 @@ for (const w of "о об обо при".split(" ")) CASE_OF[w] = 4;
 const DATIVE_VERB = "звоню звонил звонила звонит звонят позвонил позвонила позвоню позвонит позвонить звонить помогаю помогает помогла помог помочь отвечает ответил ответила ответить".split(" ");
 const MOTION = "пошёл пошел пошла пошли иду идём идем идти идут ходил ходила ходили еду едем едут ехать поеду поедем поехал поехала поехали приехал приехала приехали приеду приедем приехать ездил ездила езжу отправил отправила отправили отправлю отправляю отправлен отправлена отправить направил направила направлен направлена направляюсь обратился обратилась обратился обращусь обратиться подал подала подали подам подать подаю записал записала записали записан записана записаться запишусь вернулся вернулась вернусь вернуться возвращаюсь прийти придти пришёл пришел пришла пришли приду зашёл зашел зашла зайду заеду звоню звонил звонила позвонил позвонила позвоню позвонить звонить поступил поступила поступить попасть попал попала лечу летел летела полетел вошёл вошел войти вступил вступить перейти перешёл перевёл перевела перевести сдал сдала сдать положить войди войдите зайди зайдите иди идите приезжай приезжайте позвони позвоните отправь отправьте подай подайте повезли повёз повез повезла везу везём привёз привез привезли отвёз отвез отвезли".split(" ");
 
-function lastWords(before: string): string[] {
+// the words before a mark without punctuation, as written (case kept), at most `n` from the end
+function rawWords(before: string, n: number): string[] {
   const out: string[] = [];
   for (const w of before.split(/[ \t\n\r\u00a0]+/)) {
     let x = "";
     for (let i = 0; i < w.length; i++) { const c = w[i]; if (!"«»\"'“”„()[]{}.,;:!?…—–".includes(c)) x += c; }
-    if (x !== "") out.push(x.toLowerCase());
+    if (x !== "") out.push(x);
   }
-  return out.slice(-4);
+  return out.slice(-n);
 }
+
+function lastWords(before: string): string[] {
+  return rawWords(before, 4).map(w => w.toLowerCase());
+}
+
+// two-word prepositions that take the genitive (version 4)
+const COMPOUND_GEN = ["в отношении", "в ходе", "в рамках", "в течение", "в результате", "со стороны", "в адрес", "в пользу",
+  "в честь", "в качестве", "в лице", "во время", "в составе", "в преддверии", "в интересах"];
+// endings of a title noun in the case its preposition asks for: «с канцлером», «от министра», «к послу»
+const TITLE_END: { [c: number]: RegExp } = { 0: /(а|я)$/, 1: /(у|ю)$/, 3: /(ом|ем|ём|ой|ей)$/ };
+
+function isUpper(w: string): boolean { const c = w[0]; return c !== c.toLowerCase() && c === c.toUpperCase(); }
 
 // 0..4 as in CASE_OF, or -1 for the nominative (nothing known)
 export function caseBefore(before: string): number {
   const ws = lastWords(before);
   if (ws.length === 0) return -1;
   const last = ws[ws.length - 1];
+  if (ws.length >= 2 && COMPOUND_GEN.includes(ws[ws.length - 2] + " " + last)) return 0;
   if (last === "в" || last === "во" || last === "на") {
     for (let i = 0; i < ws.length - 1; i++) if (MOTION.includes(ws[i])) return 2;
     return 4;
   }
   if (DATIVE_VERB.includes(last)) return 1;
   const c = CASE_OF[last];
-  return c === undefined ? -1 : c;
+  if (c !== undefined) return c;
+  return titleCase(before);
+}
+
+// «с канцлером Германии 9301»: the mark stands beside a title noun, after at most two names in the genitive
+// (capitalised words); it takes the case of the title when the title has the ending of its preposition's case
+function titleCase(before: string): number {
+  const raw = rawWords(before, 5);
+  let i = raw.length - 1;
+  let skipped = 0;
+  while (i > 0 && skipped < 2 && isUpper(raw[i])) { i--; skipped++; }
+  if (i < 1) return -1;
+  const title = raw[i].toLowerCase();
+  const c = CASE_OF[raw[i - 1].toLowerCase()];
+  if (c === undefined) return -1;
+  const end = TITLE_END[c];
+  return end !== undefined && end.test(title) ? c : -1;
 }
 
 // the Russian text of a term after the words `before`
 export function formAfter(t: Term, before: string): string {
   const c = caseBefore(before);
   return c < 0 || t.forms.length !== 5 ? t.ru : t.forms[c];
+}
+
+// «в 9301 году»: the second model reads a mark after «в» as a year and adds «году»; the term is never a year,
+// so the word goes (journal of Tirgum 1.0.12: «в Тель-Авиве году», «в Хайфе году»). Returns how many characters to skip.
+export function yearAfter(rest: string): number {
+  const m = /^ (году|года|г\.)(?![\p{L}\p{N}])/u.exec(rest);
+  return m ? m[0].length : 0;
 }
 
 // replaces every occurrence of `mark` in the model output by the term in the case its neighbour word asks for
@@ -223,6 +260,7 @@ export function fill(out: string, mark: string, t: Term): string {
     if (at < 0) break;
     res += out.substring(from, at) + formAfter(t, res + out.substring(from, at));
     from = at + mark.length;
+    from += yearAfter(out.substring(from));
   }
   return res + out.substring(from);
 }
